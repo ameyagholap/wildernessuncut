@@ -1,0 +1,354 @@
+/* ui.js — page shell, dialogs, forms, toasts and the small components pages share. */
+(function () {
+  'use strict';
+  const W = window.W, { h, raw } = W;
+
+  /* ---------- icons (Lucide outlines) ---------- */
+  const ICON = {
+    Hotel: '<path d="M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9"/>',
+    Flight: '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>',
+    Road: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9L16 10l-2.7-3.4A2 2 0 0 0 11.7 6H6.500a2 2 0 0 0-1.8 1.100L3 10.500A4 4 0 0 0 2 13v3c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+    Boat: '<path d="M2 20c1 .6 1.6 1 3 1 2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2c.9 0 1.5.4 2 .8M4 17l-1.5-4h19L19 18M12 13V3l7 7h-7"/>',
+    Safari: '<circle cx="6" cy="16" r="4"/><circle cx="18" cy="16" r="4"/><path d="M10 15.500c1-.8 3-.8 4 0M3 13.5 5.5 5H9v9M21 13.5 18.5 5H15v9"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', close: '<path d="M18 6 6 18M6 6l12 12"/>', search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  };
+  ICON.Charter = ICON.Flight;
+  W.icon = (k) => raw(`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ''}</svg>`);
+  const MARK = '<svg class="mark" viewBox="335 50 300 170" fill="none" stroke="currentColor" stroke-width="18" aria-hidden="true"><path d="M350 63 440 200 530 63M440 63l90 137 90-137M396 63l48 74q10 14 24 14M574 63l-48 74q-10 14-24 14"/></svg>';
+  W.logo = () => raw(`<span class="logo">${MARK}<span>Wilderness<br>Uncut</span></span>`);
+
+  /* ---------- small components ---------- */
+  const TONE = {
+    Confirmed: 'ok', Granted: 'ok', 'Not needed': 'mute', 'Up to date': 'ok', Paid: 'ok', Valid: 'ok', 'On tour': 'ok', Active: 'ok', Complete: 'ok',
+    Requested: 'warn', Applied: 'warn', 'Due soon': 'warn', 'Space held': 'warn', Incomplete: 'warn',
+    'To book': 'bad', 'To apply': 'bad', 'Changed since sent': 'bad', Overdue: 'bad', Missing: 'bad', 'Under 6 months left': 'bad', 'Expires before return': 'bad',
+  };
+  W.badge = (text, tone) => h`<span class="badge ${tone || TONE[text] || 'mute'}">${text}</span>`;
+  W.btn = (label, act, data = {}, cls = '') => h`<button type="button" class="btn ${cls}" data-act="${act}" ${Object.entries(data).map(([k, v]) => h`data-${k}="${v}" `)}>${label}</button>`;
+  W.empty = (title, text, action) => h`<div class="empty"><p class="empty-title">${title}</p><p>${text}</p>${action || ''}</div>`;
+  W.table = (heads, rows, cls = '') => h`<div class="table-wrap" tabindex="0" role="region" aria-label="Table, scrolls sideways on small screens"><table class="${cls}"><thead><tr>${heads.map((x) => h`<th scope="col" class="${/^(Amount|Cost|Price|Value|Paid|Spent|Trips|Guests|Bookings)$/.test(x) ? 'num' : ''}">${x}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  W.guestLink = (g) => h`<a href="guest.html?id=${g.id}">${W.name(g)}</a>`;
+  W.checkList = (list, showTour) => h`<ul class="checks">${list.map((c) => h`<li class="${c.level}"><a href="${c.href}"><span class="check-text">${c.text}</span>${c.detail || showTour ? h`<span class="check-detail">${[showTour ? c.tour.name : '', c.detail].filter(Boolean).join(' · ')}</span>` : ''}</a></li>`)}</ul>`;
+  const LABEL = { 'passport.no': 'Passport number', 'passport.expiry': 'Passport expiry', 'arrival.at': 'Arrival time', 'departure.at': 'Departure time', payDue: 'Payment due', paidOn: 'Paid on', nextOn: 'Next step date', ownerId: 'Owner', leaderId: 'Tour leader', tourId: 'Tour', cap: 'Capacity', from: 'From day', to: 'To day' };
+  W.fieldLabel = (f) => LABEL[f] || (/^days\.\d+\./.test(f) ? `Day ${+f.split('.')[1] + 1} ${f.split('.')[2] === 'plan' ? 'timings' : f.split('.')[2]}` : '') || f.replace(/\./g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()).replace(/ [A-Z]/g, (c) => c.toLowerCase());
+  W.fieldValue = (f, v) => {
+    if (v === '' || v == null) return 'empty';
+    if (v === true || v === false) return v ? 'Yes' : 'No';
+    if (/ownerId|leaderId/.test(f)) return W.userName(v);
+    if (f === 'tourId') return (W.get('tours', v) || {}).name || v;
+    if (/^\d{4}-\d\d-\d\d(T.*)?$/.test(v)) return (W.date(v) + ' ' + W.time(v)).trim();
+    return String(v);
+  };
+
+  /* ---------- toast ---------- */
+  W.toast = (msg, action) => {
+    let box = document.getElementById('toasts');
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.innerHTML = String(h`<span>${msg}</span>${action ? h`<a href="${action.href}">${action.label}</a>` : ''}`);
+    box.appendChild(el);
+    setTimeout(() => el.remove(), 6000);
+  };
+
+  /* ---------- dialogs ---------- */
+  W.dialog = ({ title, body, footer, wide, onOpen }) => {
+    const d = document.createElement('dialog');
+    d.className = 'dialog' + (wide ? ' wide' : '');
+    d.setAttribute('aria-label', title);
+    d.innerHTML = String(h`<div class="dialog-head"><h2>${title}</h2><button type="button" class="icon-btn" data-close aria-label="Close">${W.icon('close')}</button></div><div class="dialog-body">${body}</div>${footer ? h`<div class="dialog-foot">${footer}</div>` : ''}`);
+    document.body.appendChild(d);
+    d.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) d.close(); });
+    d.addEventListener('close', () => d.remove());
+    d.showModal();
+    if (onOpen) onOpen(d);
+    return d;
+  };
+  W.confirm = ({ title, text, yes, danger, onYes }) => {
+    const d = W.dialog({ title, body: h`<p>${text}</p>`, footer: h`<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn ${danger ? 'danger' : 'primary'}" data-yes>${yes}</button>` });
+    d.querySelector('[data-yes]').addEventListener('click', () => { d.close(); onYes(); });
+  };
+
+  /* W.form: field names are dot paths into the record, so one definition both fills the form
+     and produces the patch. An operation id is minted when the form opens (see W.commit). */
+  const field = (f, rec) => {
+    if (f.type === 'heading') return h`<h3 class="form-heading">${f.label}</h3>`;
+    const val = f.value !== undefined ? f.value : W.getPath(rec, f.name), id = 'f_' + f.name.replace(/\W/g, '_');
+    if (f.type === 'check') return h`<label class="check-field"><input type="checkbox" name="${f.name}" ${val ? 'checked' : ''}> ${f.label}</label>`;
+    const req = f.required ? 'required' : '';
+    let input;
+    if (f.type === 'select') input = h`<select id="${id}" name="${f.name}" ${req}>${f.options.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return h`<option value="${v}" ${String(v) === String(val ?? '') ? 'selected' : ''}>${l}</option>`; })}</select>`;
+    else if (f.type === 'textarea') input = h`<textarea id="${id}" name="${f.name}" rows="${f.rows || 3}" ${req}>${val ?? ''}</textarea>`;
+    else input = h`<input id="${id}" name="${f.name}" type="${f.type || 'text'}" value="${f.type === 'datetime-local' ? (val || '').slice(0, 16) : val ?? ''}" ${f.min != null ? h`min="${f.min}"` : ''} ${f.max != null ? h`max="${f.max}"` : ''} ${req}>`;
+    return h`<div class="field ${f.half ? 'half' : ''}"><label for="${id}">${f.label}${f.required ? '' : h` <span class="optional">optional</span>`}</label>${input}${f.hint ? h`<p class="hint">${f.hint}</p>` : ''}</div>`;
+  };
+  W.form = ({ title, fields, record = {}, submit = 'Save', intro, extra, wide, validate, onSave }) => {
+    const opId = W.uid('op');
+    const d = W.dialog({
+      title, wide,
+      body: h`<form method="dialog" id="wform">${intro ? h`<p class="intro">${intro}</p>` : ''}<div class="fields">${fields.map((f) => field(f, record))}</div>${extra || ''}<p class="form-error" role="alert" hidden></p></form>`,
+      footer: h`<button type="button" class="btn" data-close>Cancel</button><button type="submit" form="wform" class="btn primary">${submit}</button>`,
+    });
+    const form = d.querySelector('form');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = {};
+      fields.forEach((f) => {
+        if (f.type === 'heading') return;
+        const el = form.elements[f.name];
+        v[f.name] = f.type === 'check' ? el.checked : f.type === 'number' ? (el.value === '' ? 0 : Number(el.value)) : el.value.trim();
+      });
+      const err = validate && validate(v);
+      const box = form.querySelector('.form-error');
+      if (err) { box.textContent = err; box.hidden = false; return; }
+      if (onSave(v, opId, form) !== false) { d.close(); W.refresh(); }
+    });
+    return d;
+  };
+
+  /* ---------- events: one delegated click listener ---------- */
+  const acts = (W.acts = {});
+  W.on = (name, fn) => { acts[name] = fn; };
+  W.param = (k) => new URLSearchParams(location.search).get(k) || '';
+
+  /* ---------- shell ---------- */
+  const NAV = [['dashboard', 'Today'], ['enquiries', 'Enquiries'], ['tours', 'Tours'], ['guests', 'Guests'], ['vendors', 'Vendors'], ['messages', 'Messages'], ['payments', 'Payments'], ['feedback', 'Feedback'], ['audit', 'Audit log'], ['users', 'Users']];
+  let current = null;
+  W.refresh = () => {
+    if (!current) return;
+    document.getElementById('main').innerHTML = String(current.render());
+    if (current.after) current.after(document.getElementById('main'));
+  };
+  W.page = (p) => {
+    current = p;
+    W.init();
+    const me = W.me();
+    if (!me) { location.replace('index.html?next=' + encodeURIComponent(location.pathname.split('/').pop() + location.search)); return; }
+    document.title = p.title + ' · Wilderness Uncut';
+    document.body.innerHTML = String(h`
+      <a class="skip" href="#main">Skip to content</a>
+      <header class="topbar"><button type="button" class="icon-btn" data-act="nav-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="side">${W.icon('menu')}</button>${W.logo()}</header>
+      <aside class="side" id="side">
+        <a href="dashboard.html" class="side-logo" aria-label="Wilderness Uncut, go to Today">${W.logo()}</a>
+        <form class="side-search" action="guests.html" role="search">${W.icon('search')}<input name="q" type="search" aria-label="Find a guest" placeholder="Find a guest"></form>
+        <nav aria-label="Main">${NAV.filter(([k]) => k !== 'users' || W.isAdmin()).map(([k, l]) => h`<a href="${k}.html" ${p.nav === k ? raw('aria-current="page"') : ''}>${l}</a>`)}</nav>
+        <div class="side-foot"><p class="who">${me.name}<span>${me.role === 'admin' ? 'Admin' : me.job}</span></p><button type="button" class="link" data-act="sign-out">Sign out</button><button type="button" class="link" data-act="reset">Reset sample data</button><p class="demo-note">Prototype. Sample data, dated ${W.date(W.TODAY)}. Nothing is really sent.</p></div>
+      </aside>
+      <main id="main" tabindex="-1"></main><div id="toasts" role="status" aria-live="polite"></div>`);
+    document.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-act]');
+      if (el && acts[el.dataset.act]) acts[el.dataset.act](el, e);
+    });
+    W.refresh();
+  };
+  W.on('nav-toggle', (el) => { const open = document.body.classList.toggle('nav-open'); el.setAttribute('aria-expanded', String(open)); });
+  W.on('sign-out', () => { W.signOut(); location.href = 'index.html'; });
+  W.on('print', () => window.print());
+  W.on('reset', () => W.confirm({ title: 'Reset sample data?', text: 'Everything you changed in this browser is replaced with the original sample data.', yes: 'Reset', danger: true, onYes: () => { W.reset(); if (!W.me()) W.signIn('u1'); location.reload(); } }));
+
+  /* ---------- tour pages: shared header ---------- */
+  const TABS = [['tour', 'Overview'], ['tour-itinerary', 'Itinerary'], ['tour-guests', 'Guests'], ['tour-bookings', 'Bookings'], ['tour-arrivals', 'Flights in and out'], ['tour-rooming', 'Rooms'], ['tour-transport', 'Vehicles'], ['tour-messages', 'Rosters and updates'], ['tour-money', 'Money'], ['tour-feedback', 'Feedback']];
+  W.tourPage = ({ tab, render, after }) => {
+    W.init();
+    const label = TABS.find((x) => x[0] === tab)[1], find = () => W.get('tours', W.param('id') || 'leopards');
+    W.page({
+      nav: 'tours', title: `${label}, ${(find() || {}).name || 'Tour'}`, after,
+      render: () => {
+        const t = find();
+        if (!t) return W.empty('Tour not found', 'It may have been removed when the sample data was reset.', h`<a class="btn primary" href="tours.html">All tours</a>`);
+        const st = W.status(t);
+        return h`<div class="tour-head" style="background-image:linear-gradient(90deg,rgb(38,47,41) 0%,rgb(38,47,41) 38.5%,rgba(38,47,41,.1) 100%),url('assets/img/${t.cover}.jpg')">
+            <h1>${t.name}</h1><p>${t.place}</p>
+            <p>${W.range(t.start, t.end)} · led by ${W.userName(t.leaderId)} · ${W.seats(t.id).length} of ${t.cap} guests</p>
+            <p class="tour-when">${st === 'Upcoming' ? `Leaves in ${W.plural(W.daysBetween(W.TODAY, t.start), 'day')}` : st === 'On tour' ? `On tour: day ${W.daysBetween(t.start, W.TODAY) + 1} of ${t.days.length}` : 'Completed'}</p></div>
+          <nav class="tabs" aria-label="Tour sections">${TABS.map(([k, l]) => h`<a href="${k}.html?id=${t.id}" ${k === tab ? raw('aria-current="page"') : ''}>${l}</a>`)}</nav>${render(t)}`;
+      },
+    });
+  };
+  W.head = (title, text, actions, level = 1) => h`<div class="page-head"><div>${raw(`<h${level}>`)}${title}${raw(`</h${level}>`)}${text ? h`<p>${text}</p>` : ''}</div>${actions ? h`<div class="actions">${actions}</div>` : ''}</div>`;
+
+  /* ---------- board: put people into rooms or vehicles (drag, or click a name) ---------- */
+  W.board = (t, b) => {
+    const hotel = b.type === 'Hotel', groups = W.groupsOf(b.id), un = W.unassigned(t, b), warn = W.groupWarnings(t, b);
+    const chip = (p) => {
+      const g = p === 'leader' ? null : W.get('guests', p), s = g && W.seats(t.id).find((x) => x.guestId === p);
+      const sub = !g ? 'Tour leader' : hotel ? `Wants ${g.room.toLowerCase()}${g.roomNote ? ' · ' + g.roomNote : ''}` : b.meets && s[b.meets].at ? `${b.meets === 'arrival' ? 'Lands' : 'Flies'} ${W.time(s[b.meets].at)}` : g.mobility || g.home;
+      return h`<button type="button" class="chip" draggable="true" data-act="move" data-person="${p}" data-booking="${b.id}"><span>${W.personName(t, p)}</span><small>${sub}</small></button>`;
+    };
+    return h`${warn.length ? h`<ul class="checks boxed">${warn.map((w) => h`<li class="bad"><span class="check-text">${w}</span></li>`)}</ul>` : ''}
+      <div class="board">
+      <section class="slot unassigned" data-drop="" data-booking="${b.id}"><header><h4>${hotel ? 'No room yet' : 'No seat yet'}</h4><span>${un.length}</span></header>${un.length ? un.map(chip) : h`<p class="muted">Everyone is placed.</p>`}</section>
+      ${groups.map((g) => h`<section class="slot" data-drop="${g.id}" data-booking="${b.id}"><header><h4>${g.name}</h4><button type="button" class="link" data-act="edit-group" data-id="${g.id}" aria-label="Edit ${g.name}">Edit</button></header>
+        <p class="slot-meta">${hotel ? g.bed : `${g.driver || 'Driver to be named'}${g.plate ? ' · ' + g.plate : ''}${g.time ? ' · ' + g.time : ''}`} · ${g.people.length} of ${g.cap}</p>${g.people.map(chip)}</section>`)}</div>`;
+  };
+  const place = (bookingId, person, groupId) => {
+    const b = W.get('bookings', bookingId), t = W.get('tours', b.tourId), to = groupId && W.get('groups', groupId), nm = W.personName(t, person);
+    const from = W.groupsOf(bookingId).find((g) => g.people.includes(person));
+    if ((from ? from.id : '') === (groupId || '')) return;
+    if (to && to.people.length >= to.cap) { W.toast(`${to.name} is full. Move someone out first.`); return; }
+    W.commit({ action: 'Moved', entity: 'groups', id: bookingId, tourId: t.id, summary: `Moved ${nm} at ${b.title}` }, (d) => {
+      d.groups.filter((g) => g.bookingId === bookingId).forEach((g) => { g.people = g.people.filter((p) => p !== person); if (g.id === groupId) g.people.push(person); });
+      return [{ field: b.type === 'Hotel' ? 'room' : 'vehicle', from: from ? from.name : '', to: to ? to.name : '' }];
+    });
+    W.refresh();
+  };
+  W.on('move', (el) => {
+    const { person, booking } = el.dataset, b = W.get('bookings', booking), t = W.get('tours', b.tourId), hotel = b.type === 'Hotel';
+    const at = W.groupsOf(booking).find((g) => g.people.includes(person));
+    const d = W.dialog({
+      title: `Move ${W.personName(t, person)}`,
+      body: h`<div class="pick">${W.groupsOf(booking).map((g) => h`<button type="button" class="btn" data-to="${g.id}" ${g === at || g.people.length >= g.cap ? 'disabled' : ''}>${g.name} <small>${hotel ? g.bed + ', ' : ''}${g === at ? 'here now' : g.people.length >= g.cap ? 'full' : `${g.cap - g.people.length} free`}</small></button>`)}
+        ${at ? h`<button type="button" class="btn" data-to="">${hotel ? 'Take out of room' : 'Take out of vehicle'}</button>` : ''}</div>`,
+    });
+    d.addEventListener('click', (e) => { const x = e.target.closest('[data-to]'); if (x) { d.close(); place(booking, person, x.dataset.to); } });
+  });
+  const groupForm = (b, g) => {
+    const hotel = b.type === 'Hotel', word = hotel ? 'room' : 'vehicle';
+    W.form({
+      title: g ? `Edit ${g.name}` : `Add a ${word}`, record: g || { bed: 'Double', cap: hotel ? 2 : 5, name: '' }, submit: g ? 'Save' : `Add ${word}`,
+      fields: hotel
+        ? [{ name: 'name', label: 'Room name or number', required: true }, { name: 'bed', label: 'Bed', type: 'select', options: ['Double', 'Twin', 'Single'], required: true, half: true }, { name: 'cap', label: 'Sleeps', type: 'number', min: 1, max: 4, required: true, half: true }]
+        : [{ name: 'name', label: 'Vehicle', required: true }, { name: 'cap', label: 'Passenger seats', type: 'number', min: 1, max: 40, required: true, half: true }, { name: 'time', label: 'Pick-up time', type: 'time', half: true }, { name: 'driver', label: 'Driver or guide', half: true }, { name: 'phone', label: 'Their phone', half: true }, { name: 'plate', label: 'Number plate', half: true }],
+      extra: g ? h`<button type="button" class="link danger-text" data-act="remove-group" data-id="${g.id}">Remove this ${word}</button>` : '',
+      validate: (v) => (g && v.cap < g.people.length ? `${g.people.length} people are in it. Move someone out first.` : ''),
+      onSave: (v, opId) => {
+        if (g) W.update('groups', g.id, v, { opId, tourId: b.tourId, summary: `Edited ${v.name} at ${b.title}` });
+        else W.insert('groups', { id: W.uid('grp'), bookingId: b.id, people: [], ...v }, { opId, tourId: b.tourId, summary: `Added ${v.name} at ${b.title}` });
+      },
+    });
+  };
+  W.on('add-group', (el) => groupForm(W.get('bookings', el.dataset.id)));
+  W.on('edit-group', (el) => { const g = W.get('groups', el.dataset.id); groupForm(W.get('bookings', g.bookingId), g); });
+  W.on('remove-group', (el) => {
+    const g = W.get('groups', el.dataset.id), b = W.get('bookings', g.bookingId);
+    el.closest('dialog').close();
+    W.commit({ action: 'Removed', entity: 'groups', id: g.id, tourId: b.tourId, summary: `Removed ${g.name} at ${b.title}` }, (d) => { d.groups = d.groups.filter((x) => x.id !== g.id); });
+    W.toast(`${g.name} removed`); W.refresh();
+  });
+  /* Copy the arrangement from another booking of the same kind. */
+  W.on('copy-groups', (el) => {
+    const b = W.get('bookings', el.dataset.id), hotel = b.type === 'Hotel';
+    const from = W.bookingsOf(b.tourId).filter((x) => x.id !== b.id && (hotel ? x.type === 'Hotel' : x.type !== 'Hotel') && W.groupsOf(x.id).length);
+    if (!from.length) { W.toast(`No other ${hotel ? 'stay' : 'journey'} on this tour has a plan to copy.`); return; }
+    W.form({
+      title: `Copy a plan into ${b.title}`, intro: `This replaces the ${hotel ? 'rooms' : 'vehicles'} set up here now.`, submit: 'Copy plan',
+      fields: [{ name: 'src', label: 'Copy from', type: 'select', options: from.map((x) => [x.id, x.title]), required: true }],
+      onSave: (v, opId) => W.commit({ action: 'Copied', entity: 'groups', id: b.id, tourId: b.tourId, opId, summary: `Copied the ${hotel ? 'rooming' : 'seating'} plan from ${W.get('bookings', v.src).title} to ${b.title}` }, (d) => {
+        const copy = d.groups.filter((g) => g.bookingId === v.src).map((g) => ({ ...g, id: W.uid('grp'), bookingId: b.id, people: [...g.people], ...(hotel ? {} : { driver: '', phone: '', plate: '', time: '' }) }));
+        d.groups = d.groups.filter((g) => g.bookingId !== b.id).concat(copy);
+      }),
+    });
+  });
+  W.boardEvents = (root) => {
+    let held = null;
+    root.addEventListener('dragstart', (e) => { const c = e.target.closest('.chip'); if (c) { held = c.dataset; e.dataTransfer.setData('text/plain', c.dataset.person); e.dataTransfer.effectAllowed = 'move'; } });
+    root.addEventListener('dragend', () => { held = null; root.querySelectorAll('.over').forEach((x) => x.classList.remove('over')); });
+    root.addEventListener('dragover', (e) => { const s = e.target.closest('[data-drop]'); if (held && s && s.dataset.booking === held.booking) { e.preventDefault(); root.querySelectorAll('.over').forEach((x) => x !== s && x.classList.remove('over')); s.classList.add('over'); } });
+    root.addEventListener('drop', (e) => { const s = e.target.closest('[data-drop]'); if (held && s && s.dataset.booking === held.booking) { e.preventDefault(); place(held.booking, held.person, s.dataset.drop); } });
+  };
+
+  /* ---------- rosters: preview, send, download ---------- */
+  const rosterTable = (r) => W.table(r.cols, r.rows.map((row) => h`<tr>${row.map((c, i) => (i ? h`<td>${c}</td>` : h`<th scope="row">${c}</th>`))}</tr>`), 'compact');
+  W.csv = (name, rows) => {
+    const cell = (c) => { let s = String(c); if (/^[=+\-@]/.test(s) && !/^\+?[\d ]+$/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
+    a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  W.on('csv-roster', (el) => { const b = W.get('bookings', el.dataset.id), r = W.roster(b); W.csv(`roster-${b.tourId}-${b.id}.csv`, [r.cols, ...r.rows]); });
+  W.on('send-roster', (el) => {
+    const b = W.get('bookings', el.dataset.id), t = W.get('tours', b.tourId), v = W.get('vendors', b.vendorId), r = W.roster(b), rs = W.rosterState(b);
+    const gaps = r.rows.filter((x) => x.some((c) => /To be advised|To follow/.test(c))).length;
+    W.form({
+      title: `Roster for ${v.name}`, wide: true, submit: rs.last ? 'Send updated roster' : 'Send roster',
+      record: { channel: v.channel, subject: `${rs.last ? 'UPDATED: ' : ''}${t.name}: guest roster for ${b.title}`, body: `Dear ${v.contact},\n\n${rs.last ? 'Our roster has changed since the one we sent on ' + W.short(rs.last.at) + '. Please replace it with the one below' + (rs.diffs.length ? '. What changed:\n' + rs.diffs.map((x) => '- ' + x).join('\n') : '.') : 'Please find our guest roster below.'}\n\n${r.when}.\nKindly confirm by reply with your booking reference.\n\n${W.me().name}\nWilderness Uncut` },
+      intro: `To ${v.contact}, ${v.email}, ${v.phone}`,
+      fields: [{ name: 'channel', label: 'Send by', type: 'select', options: ['Email', 'WhatsApp'], required: true, half: true }, { name: 'subject', label: 'Subject', required: true }, { name: 'body', label: 'Message', type: 'textarea', rows: 8, required: true }],
+      extra: h`${gaps ? h`<p class="note warn">${W.plural(gaps, 'person has', 'people have')} details still to come. You can send now and update later.</p>` : ''}${rs.state === 'Up to date' ? h`<p class="note">${v.name} already has this exact roster, sent ${W.short(rs.last.at)}.</p>` : ''}<h3 class="form-heading">Attached roster</h3>${rosterTable(r)}`,
+      onSave: (x, opId) => {
+        const res = W.commit({ action: 'Sent', entity: 'messages', id: b.id, tourId: t.id, opId, summary: `Sent ${rs.last ? 'updated ' : ''}roster for ${b.title} to ${v.name}` }, (d) => {
+          d.messages.push({ id: W.uid('msg'), kind: 'Roster', tourId: t.id, bookingId: b.id, vendorId: v.id, to: v.name, ...x, snapshot: r, at: W.now(), by: W.me().id });
+          const bk = d.bookings.find((y) => y.id === b.id);
+          if (bk.status === 'To book') { bk.status = 'Requested'; return [{ field: 'status', from: 'To book', to: 'Requested' }]; }
+        });
+        if (res.ok) W.toast(`Roster sent to ${v.name} (sample only)`);
+      },
+    });
+  });
+  W.on('view-message', (el) => {
+    const m = W.get('messages', el.dataset.id), t = W.get('tours', m.tourId);
+    W.dialog({
+      title: m.subject, wide: !!m.snapshot,
+      body: h`<p class="muted">To ${m.to} by ${m.channel}, ${W.date(m.at)} ${W.time(m.at)}. Sent by ${W.userName(m.by)}.</p>${m.guestIds ? h`<p class="muted">${m.guestIds.map((g) => W.personName(t, g)).join(', ')}</p>` : ''}<p class="letter">${m.body}</p>${m.snapshot ? rosterTable(m.snapshot) : ''}`,
+    });
+  });
+
+  /* ---------- guest updates ---------- */
+  const TPL = (t) => ({
+    'Blank message': ['', 'Dear {first_name},\n\n\n\nWarm regards,\n' + W.me().name],
+    'Itinerary has changed': [`A change to your ${t.name} itinerary`, `Dear {first_name},\n\nWe have made a small change to your itinerary:\n\n[What changed and why]\n\nEverything else stays as planned. Reply to this message if you have any questions.\n\nWarm regards,\n${W.me().name}`],
+    'Your arrival pick-up': [`Meeting you on ${W.short(t.start)}`, `Dear {first_name},\n\nWe have you arriving on {arrival_flight}. Your driver will be outside arrivals with a Wilderness Uncut board: {arrival_vehicle}.\n\nSafe travels,\n${W.me().name}`],
+    'Documents we still need': ['A few documents for your journey', `Dear {first_name},\n\nTo finish your arrangements we still need: {missing_documents}.\n\nReply with a photo or scan and we will take care of the rest.\n\nWarm regards,\n${W.me().name}`],
+    'What to pack': [`Packing for ${t.name}`, `Dear {first_name},\n\n${t.packing || '[Packing advice]'}\n\nWarm regards,\n${W.me().name}`],
+  });
+  W.merge = (text, t, s) => {
+    const g = W.get('guests', s.guestId), need = [];
+    if (W.passportState(g, t).level === 'bad') need.push('a passport valid six months beyond the tour');
+    if (['To apply', 'Applied'].includes(s.visa.status)) need.push('your visa');
+    if (!s.docs.insurance) need.push('travel insurance');
+    if (!s.docs.waiver) need.push('the signed waiver');
+    if (t.medical && !s.docs.medical) need.push('the altitude medical form');
+    if (!s.arrival.at) need.push('your arrival flight');
+    const b = W.bookingsOf(t.id).find((x) => x.meets === 'arrival'), car = b && W.groupsOf(b.id).find((x) => x.people.includes(g.id));
+    const map = { first_name: g.first, arrival_flight: s.arrival.at ? `${s.arrival.flight}, ${W.short(s.arrival.at)} at ${W.time(s.arrival.at)}` : '[flight not recorded]', arrival_vehicle: car ? `${car.name}${car.driver ? ', driver ' + car.driver : ''}${car.phone ? ', ' + car.phone : ''}` : '[vehicle not assigned]', missing_documents: need.join(', ') || 'nothing, you are all set' };
+    return text.replace(/\{(\w+)\}/g, (m, k) => map[k] || m);
+  };
+  W.on('send-update', (el) => {
+    const t = W.get('tours', el.dataset.id), seats = W.seats(t.id), tpl = TPL(t), start = el.dataset.template || 'Blank message';
+    if (!seats.length) { W.toast('This tour has no guests to write to yet.'); return; }
+    const d = W.form({
+      title: `Update guests on ${t.name}`, wide: true, submit: 'Send update', record: { template: start, channel: 'Email', subject: tpl[start][0], body: tpl[start][1] },
+      fields: [{ name: 'template', label: 'Start from', type: 'select', options: Object.keys(tpl), required: true, half: true }, { name: 'channel', label: 'Send by', type: 'select', options: ['Email', 'WhatsApp', 'Email and WhatsApp'], required: true, half: true }, { name: 'subject', label: 'Subject', required: true }, { name: 'body', label: 'Message', type: 'textarea', rows: 9, required: true, hint: 'Filled in for each guest: {first_name}, {arrival_flight}, {arrival_vehicle}, {missing_documents}' }],
+      extra: h`<fieldset class="people"><legend>Send to</legend>${seats.map((s) => h`<label class="check-field"><input type="checkbox" name="guest" value="${s.guestId}" checked> ${W.personName(t, s.guestId)}</label>`)}</fieldset><h3 class="form-heading">Preview</h3><div class="letter" id="preview"></div>`,
+      validate: (v) => (!d.querySelectorAll('[name=guest]:checked').length ? 'Choose at least one guest.' : /\[[^\]]+\]/.test([v.body, ...[...d.querySelectorAll('[name=guest]:checked')].map((x) => W.merge(v.body, t, seats.find((s) => s.guestId === x.value)))].join('\n')) ? 'Fill in the parts in [square brackets] first. If the preview looks complete, one of the chosen guests has no flight or vehicle recorded.' : ''),
+      onSave: (v, opId, form) => {
+        const ids = [...form.querySelectorAll('[name=guest]:checked')].map((x) => x.value), to = ids.length === 1 ? W.personName(t, ids[0]) : W.plural(ids.length, 'guest');
+        const res = W.commit({ action: 'Sent', entity: 'messages', id: t.id, tourId: t.id, opId, summary: `Sent “${v.subject}” to ${to}` }, (x) => { x.messages.push({ id: W.uid('msg'), kind: 'Update', tourId: t.id, guestIds: ids, to, channel: v.channel, subject: v.subject, body: v.body, at: W.now(), by: W.me().id }); });
+        if (res.ok) W.toast(`Update sent to ${to} (sample only)`);
+      },
+    });
+    const f = d.querySelector('form'), prev = d.querySelector('#preview');
+    const show = () => { const c = d.querySelector('[name=guest]:checked'); prev.textContent = c ? W.merge(f.elements.body.value, t, seats.find((s) => s.guestId === c.value)) : 'Choose at least one guest.'; };
+    f.elements.template.addEventListener('change', () => { const x = tpl[f.elements.template.value]; f.elements.subject.value = x[0]; f.elements.body.value = x[1]; show(); });
+    f.addEventListener('input', show); show();
+  });
+
+  /* ---------- guest profile form, used on three pages ---------- */
+  const MEALS = ['No restrictions', 'Vegetarian', 'Vegan', 'Jain', 'Pescatarian', 'Halal', 'Kosher', 'Gluten free', 'Lactose free'];
+  W.guestForm = (g, done) => W.form({
+    title: g ? `Edit ${W.name(g)}` : 'Add a guest', wide: true, submit: g ? 'Save' : 'Add guest',
+    record: g || { meal: 'No restrictions', allergies: 'None', room: 'Single' },
+    fields: [
+      { name: 'title', label: 'Title', half: true }, { name: 'first', label: 'First name, as on passport', required: true, half: true }, { name: 'last', label: 'Last name, as on passport', required: true, half: true }, { name: 'dob', label: 'Date of birth', type: 'date', max: W.TODAY, required: true, half: true },
+      { name: 'email', label: 'Email', type: 'email', required: true, half: true }, { name: 'phone', label: 'Phone', half: true }, { name: 'home', label: 'Home city', half: true }, { name: 'airport', label: 'Home airport code', half: true },
+      { type: 'heading', label: 'Passport' }, { name: 'nationality', label: 'Nationality', required: true, half: true }, { name: 'passport.no', label: 'Passport number', half: true }, { name: 'passport.expiry', label: 'Passport expiry', type: 'date', half: true },
+      { type: 'heading', label: 'Food and health' }, { name: 'meal', label: 'Meals', type: 'select', options: MEALS, required: true, half: true }, { name: 'allergies', label: 'Allergies', half: true }, { name: 'medical', label: 'Medical notes', half: true, hint: 'Seen by staff only, never on rosters' }, { name: 'mobility', label: 'Mobility', half: true, hint: 'Shown to drivers and guides' }, { name: 'weight', label: 'Body weight in kg', type: 'number', min: 0, max: 250, half: true, hint: 'Light aircraft operators need this' },
+      { type: 'heading', label: 'Room' }, { name: 'room', label: 'Room type', type: 'select', options: ['Single', 'Double', 'Twin'], required: true, half: true }, { name: 'partnerId', label: 'Travels with', type: 'select', options: [['', 'No one'], ...W.all('guests').filter((x) => !g || x.id !== g.id).map((x) => [x.id, W.name(x)])], half: true, hint: 'Partner sharing a double bed' }, { name: 'roomNote', label: 'Room requests' },
+      { type: 'heading', label: 'Emergency contact' }, { name: 'emergency.name', label: 'Name', half: true }, { name: 'emergency.relation', label: 'Relationship', half: true }, { name: 'emergency.phone', label: 'Phone', half: true },
+      { name: 'notes', label: 'Personal touches', type: 'textarea', hint: 'What they love, how they take their tea, what to avoid' },
+    ],
+    validate: (v) => (v['passport.no'] && !v['passport.expiry'] ? 'Add the passport expiry date too.' : ''),
+    onSave: (v, opId) => {
+      const id = g ? g.id : W.uid('g'), link = (d) => {
+        d.guests.forEach((x) => { if (x.id !== id && x.partnerId === id && x.id !== v.partnerId) x.partnerId = ''; });
+        const p = v.partnerId && d.guests.find((x) => x.id === v.partnerId);
+        if (p && p.partnerId !== id) { d.guests.forEach((x) => { if (x.id !== id && x.partnerId === p.id) x.partnerId = ''; }); p.partnerId = id; }
+      };
+      if (g) { const r = W.update('guests', id, v, { opId, summary: `Edited ${W.name(g)}` }); if (r.ok) W.quiet(link); W.toast(r.ok ? 'Saved' : 'Nothing changed'); }
+      else {
+        const o = { id, emergency: {}, passport: { no: '', expiry: '' } }; Object.entries(v).forEach(([k, x]) => W.setPath(o, k, x));
+        W.insert('guests', o, { opId, summary: `Added guest ${W.name(o)}` }); W.quiet(link); if (done) done(id, opId);
+      }
+    },
+  });
+})();
