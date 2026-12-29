@@ -27,7 +27,7 @@
   W.btn = (label, act, data = {}, cls = '') => h`<button type="button" class="btn ${cls}" data-act="${act}" ${Object.entries(data).map(([k, v]) => h`data-${k}="${v}" `)}>${label}</button>`;
   W.empty = (title, text, action) => h`<div class="empty"><p class="empty-title">${title}</p><p>${text}</p>${action || ''}</div>`;
   // Pass sort = { by, dir } (column number, 1 or -1) to make every heading a button that fires the 'sort' action.
-  W.table = (heads, rows, cls = '', sort = null) => h`<div class="table-wrap" tabindex="0" role="region" aria-label="Table, scrolls sideways on small screens"><table class="${cls}"><thead><tr>${heads.map((x, i) => h`<th scope="col" ${sort && sort.by === i ? raw(`aria-sort="${sort.dir > 0 ? 'ascending' : 'descending'}"`) : ''} class="${/^(Amount|Cost|Price|Value|Paid|Spent|Trips|Guests|Bookings)$/.test(x) ? 'num' : ''}">${sort ? h`<button type="button" class="sort" data-act="sort" data-by="${i}">${x}<span aria-hidden="true">${sort.by !== i ? '↕' : sort.dir > 0 ? '↑' : '↓'}</span></button>` : x}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  W.table = (heads, rows, cls = '', sort = null) => h`<div class="table-wrap" tabindex="0" role="region" aria-label="Table, scrolls sideways on small screens"><table class="${cls}"><thead><tr>${heads.map((x, i) => h`<th scope="col" ${sort && sort.by === i ? raw(`aria-sort="${sort.dir > 0 ? 'ascending' : 'descending'}"`) : ''} class="${/^(Amount|Cost|Price|Value|Paid|Spent|Trips|Guests|Bookings)$/.test(x) ? 'num' : ''}">${sort && x ? h`<button type="button" class="sort" data-act="sort" data-by="${i}">${x}<span aria-hidden="true">${sort.by !== i ? '↕' : sort.dir > 0 ? '↑' : '↓'}</span></button>` : x}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
   /* Profile pages: a panel per group of details. Its Edit button fires 'edit' with data-group. */
   W.facts = (list) => h`<dl class="facts">${list.map(([k, v]) => h`<div><dt>${k}</dt><dd>${v || '–'}</dd></div>`)}</dl>`;
   W.panel = (key, title, body, extra) => h`<section class="card"><div class="card-head"><h2>${title}</h2><div class="row-actions">${extra || ''}<button type="button" class="btn small" data-act="edit" data-group="${key}" aria-label="Edit ${title.toLowerCase()}">Edit</button></div></div>${body}</section>`;
@@ -119,9 +119,9 @@
   W.param = (k) => new URLSearchParams(location.search).get(k) || '';
 
   /* Sorting for a list drawn into #rows. keys gives the value each column sorts on, in column order;
-     blanks always go last and ties fall back to the first column. Pass sort on to W.table. */
-  W.sortable = (keys, rows) => {
-    const sort = { by: 0, dir: 1 }, cmp = (a, b) => (typeof a === 'number' ? a - b : a.localeCompare(b, 'en', { sensitivity: 'base' }));
+     blanks always go last and ties fall back to the first column. start is the column sorted at first. Pass sort on to W.table. */
+  W.sortable = (keys, rows, start = 0) => {
+    const sort = { by: start, dir: 1 }, cmp = (a, b) => (typeof a === 'number' ? a - b : a.localeCompare(b, 'en', { sensitivity: 'base' }));
     W.on('sort', (el) => {
       const by = +el.dataset.by, box = document.getElementById('rows');
       sort.dir = sort.by === by ? -sort.dir : 1; sort.by = by;
