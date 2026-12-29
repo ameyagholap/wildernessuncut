@@ -39,22 +39,26 @@
   });
   const addSeat = (t, guestId, single, opId) => {
     const g = W.get('guests', guestId);
-    return W.commit({ action: 'Added', entity: 'tourGuests', id: guestId, tourId: t.id, opId, summary: `Added ${W.name(g)} to ${t.name}` }, (d) => { const s = W.newSeat(t, guestId, single); d.tourGuests.push(s); d.payments.push(...W.schedule(s, t)); });
+    return W.commit({ action: 'Added', entity: 'tourGuests', id: guestId, tourId: t.id, opId, summary: `Added ${W.name(g)} to ${t.name}` }, (d) => { const s = W.newSeat(t, guestId, single); d.tourGuests.push(s); d.payments.push(...W.schedule(s, t));
+      const x = d.guests.find((y) => y.id === guestId);
+      if (single && x.room === W.UNKNOWN) { x.room = 'Single'; return [{ field: 'room', from: W.UNKNOWN, to: 'Single' }]; }
+    });
   };
   W.on('add-seat', (el) => {
     const t = W.get('tours', el.dataset.id);
     if (W.open(t) < 1) { W.toast(`${t.name} is full${W.held(t) ? ', counting held spaces' : ''}.`); return; }
     const on = new Set(W.seats(t.id).map((s) => s.guestId)), free = W.all('guests').filter((g) => !on.has(g.id)).sort((a, b) => (a.last < b.last ? -1 : 1));
     W.form({
-      title: `Add a guest to ${t.name}`, submit: 'Add to tour', intro: 'Someone new? Create their profile first, then add them here.', record: {},
-      fields: [{ name: 'guest', label: 'Guest', type: 'select', options: [['', 'Choose a guest'], ...free.map((g) => [g.id, `${g.last}, ${g.first} (${g.home || g.nationality})`])], required: true }, { name: 'single', label: `Single room (adds ${W.usd(t.supplement)})`, type: 'check' }],
+      title: `Add a guest to ${t.name}`, submit: 'Add to tour', intro: 'Someone new? Create their profile first, then add them here.', record: { guest: el.dataset.guest },
+      fields: [{ name: 'guest', label: 'Guest', type: 'select', options: [['', 'Choose a guest'], ...free.map((g) => [g.id, `${g.last}, ${g.first}${g.home || g.nationality ? ` (${g.home || g.nationality})` : ''}`])], required: true }, { name: 'single', label: `Single room (adds ${W.usd(t.supplement)})`, type: 'check' }],
       extra: h`<button type="button" class="link" data-act="new-guest" data-id="${t.id}">Create a new guest profile</button>`,
       onSave: (v, opId) => { if (addSeat(t, v.guest, v.single, opId).ok) W.toast('Added to the tour'); },
     });
   });
   W.on('new-guest', (el) => {
-    const t = W.get('tours', el.dataset.id); el.closest('dialog').close();
-    W.guestForm(null, (id) => { addSeat(t, id, W.get('guests', id).room === 'Single'); W.toast(`Guest created and added to ${t.name}`); });
+    el.closest('dialog').close();
+    // Back to the add form with the new guest chosen, so the room and its price are still a decision.
+    W.guestForm(null, (id) => setTimeout(() => W.acts['add-seat']({ dataset: { id: el.dataset.id, guest: id } })));
   });
   W.tourPage({
     tab: 'tour-guests',
@@ -64,7 +68,7 @@
       return h`${W.head('Guests', `${seats.length} confirmed, ${Math.max(0, W.open(t))} open`, h`${W.btn('Print', 'print')}${W.btn('Add guest', 'add-seat', { id: t.id }, 'primary')}`, 2)}
         ${seats.length ? W.table(['Guest', 'Passport', 'Visa', 'Paperwork', 'Meals and allergies', 'Room', ''], seats.map((s) => {
           const g = W.get('guests', s.guestId), p = W.passportState(g, t);
-          return h`<tr><th scope="row">${W.guestLink(g)}<small>${g.nationality}, ${W.age(g, t.start)}</small></th><td>${W.badge(p.text)}${g.passport.expiry ? h`<small>to ${W.date(g.passport.expiry)}</small>` : ''}</td><td>${W.badge(s.visa.status)}</td><td>${papers(s)}</td><td>${g.meal}${W.hasAllergy(g) ? h`<small class="late">Allergy: ${g.allergies}</small>` : ''}</td><td>${g.room}${g.partnerId && seats.some((x) => x.guestId === g.partnerId) ? h`<small>with ${W.get('guests', g.partnerId).first}</small>` : ''}</td><td>${W.btn('Trip details', 'trip', { id: s.id }, 'small')}</td></tr>`;
+          return h`<tr><th scope="row">${W.guestLink(g)}<small>${g.nationality ? g.nationality + ', ' : ''}${W.age(g, t.start)}</small></th><td>${W.badge(p.text)}${g.passport.expiry ? h`<small>to ${W.date(g.passport.expiry)}</small>` : ''}</td><td>${W.badge(s.visa.status)}</td><td>${papers(s)}</td><td>${g.meal}${W.hasAllergy(g) ? h`<small class="late">Allergy: ${g.allergies}</small>` : ''}</td><td>${g.room}${g.partnerId && seats.some((x) => x.guestId === g.partnerId) ? h`<small>with ${W.get('guests', g.partnerId).first}</small>` : ''}</td><td>${W.btn('Trip details', 'trip', { id: s.id }, 'small')}</td></tr>`;
         })) : W.empty('No guests yet', 'Confirm an enquiry, or add someone who has travelled with you before.', W.btn('Add guest', 'add-seat', { id: t.id }, 'primary'))}
         ${gone.length ? h`<h3>Taken off this tour</h3><p>${gone.map((s) => W.name(W.get('guests', s.guestId))).join(', ')}</p>` : ''}`;
     },

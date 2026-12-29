@@ -166,6 +166,7 @@
   W.hasGroups = (b) => ['Hotel', 'Road', 'Safari', 'Boat'].includes(b.type);
   W.trips = (guestId) => db.tourGuests.filter((x) => x.guestId === guestId && x.status === 'Confirmed').map((x) => ({ seat: x, tour: W.get('tours', x.tourId) })).sort((a, b) => (a.tour.start < b.tour.start ? 1 : -1));
   W.age = (g, on = W.TODAY) => +on.slice(0, 4) - +g.dob.slice(0, 4) - (on.slice(5) < g.dob.slice(5) ? 1 : 0);
+  W.UNKNOWN = 'Not recorded';
   W.hasAllergy = (g) => !!g.allergies && g.allergies !== 'None';
 
   /* Birthdays that fall on tour, plus anything the team has noted. */
@@ -197,16 +198,16 @@
     const row = (p) => {
       const lead = p === 'leader', g = lead ? null : W.get('guests', p), s = lead ? null : W.seats(t.id).find((x) => x.guestId === p);
       const nm = W.personName(t, p) + (lead ? ' (tour leader)' : ''), gr = inGroup(p);
-      const meal = lead ? 'No restrictions' : g.meal, allergy = lead ? 'None' : g.allergies || 'None';
+      const meal = lead ? 'No restrictions' : g.meal, allergy = lead ? 'None' : g.allergies || W.UNKNOWN;
       if (b.type === 'Hotel') {
         const occ = lead ? '' : W.occasions(t, s).filter((o) => !o.date || (o.date >= W.dayDate(t, b.from) && o.date <= W.dayDate(t, b.to))).map((o) => o.text + (o.date ? ' ' + W.short(o.date) : '')).join('; ');
         return [nm, gr ? gr.name : 'To be advised', gr ? gr.bed : '–', meal, allergy, [lead ? '' : g.roomNote, occ].filter(Boolean).join('; ') || '–'];
       }
       if (b.type === 'Flight' || b.type === 'Charter') {
-        const base = lead ? [nm, 'On file', 'On file', 'On file', 'On file'] : [nm, W.date(g.dob), g.nationality, g.passport.no || 'To follow', g.passport.no ? W.date(g.passport.expiry) : 'To follow'];
+        const base = lead ? [nm, 'On file', 'On file', 'On file', 'On file'] : [nm, W.date(g.dob), g.nationality || 'To follow', g.passport.no || 'To follow', g.passport.no ? W.date(g.passport.expiry) : 'To follow'];
         return b.type === 'Charter' ? [...base, lead ? 'On file' : g.weight ? g.weight + ' kg' : 'To follow'] : [...base, meal];
       }
-      if (b.type === 'Safari') return [nm, gr ? gr.name : 'To be advised', lead ? 'On file' : String(W.age(g, t.start)), lead ? 'On file' : g.nationality, lead ? 'On file' : g.passport.no || 'To follow', lead ? '–' : g.mobility || '–'];
+      if (b.type === 'Safari') return [nm, gr ? gr.name : 'To be advised', lead ? 'On file' : String(W.age(g, t.start)), lead ? 'On file' : g.nationality || 'To follow', lead ? 'On file' : g.passport.no || 'To follow', lead ? '–' : g.mobility || '–'];
       const fl = !lead && b.meets ? s[b.meets] : null;
       return [nm, gr ? gr.name : 'To be advised', gr && gr.time ? gr.time : 'To be advised', lead ? W.get('users', t.leaderId).phone : g.phone, fl && fl.flight ? `${fl.flight}, ${b.meets === 'arrival' ? 'lands' : 'departs'} ${W.short(fl.at)} ${W.time(fl.at)}` : '–', lead ? '–' : g.mobility || '–'];
     };

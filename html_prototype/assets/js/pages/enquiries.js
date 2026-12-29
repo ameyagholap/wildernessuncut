@@ -38,7 +38,7 @@
           const ids = [];
           for (let i = 0; i < e.party; i++) {
             const id = W.uid('g'); ids.push(id);
-            d.guests.push({ id, title: '', first: v[`f${i}`], last: v[`l${i}`], dob: v[`d${i}`], nationality: v[`n${i}`], home: '', airport: '', phone: i ? '' : e.phone, email: i ? '' : e.email, passport: { no: '', expiry: '' }, meal: 'No restrictions', allergies: 'None', medical: '', mobility: '', room: v.room, roomNote: '', partnerId: '', weight: 0, notes: e.notes || '', emergency: {} });
+            d.guests.push({ id, title: '', first: v[`f${i}`], last: v[`l${i}`], dob: v[`d${i}`], nationality: v[`n${i}`], home: '', airport: '', phone: i ? '' : e.phone, email: i ? '' : e.email, passport: { no: '', expiry: '' }, meal: W.UNKNOWN, allergies: '', medical: '', mobility: '', room: v.room, roomNote: '', partnerId: '', weight: 0, notes: e.notes || '', emergency: {} });
             const s = W.newSeat(t, id, v.room === 'Single'); d.tourGuests.push(s); d.payments.push(...W.schedule(s, t));
           }
           if (e.party === 2 && v.room === 'Double') { d.guests.find((g) => g.id === ids[0]).partnerId = ids[1]; d.guests.find((g) => g.id === ids[1]).partnerId = ids[0]; }

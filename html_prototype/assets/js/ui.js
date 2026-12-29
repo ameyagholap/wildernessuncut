@@ -26,7 +26,12 @@
   W.badge = (text, tone) => h`<span class="badge ${tone || TONE[text] || 'mute'}">${text}</span>`;
   W.btn = (label, act, data = {}, cls = '') => h`<button type="button" class="btn ${cls}" data-act="${act}" ${Object.entries(data).map(([k, v]) => h`data-${k}="${v}" `)}>${label}</button>`;
   W.empty = (title, text, action) => h`<div class="empty"><p class="empty-title">${title}</p><p>${text}</p>${action || ''}</div>`;
-  W.table = (heads, rows, cls = '') => h`<div class="table-wrap" tabindex="0" role="region" aria-label="Table, scrolls sideways on small screens"><table class="${cls}"><thead><tr>${heads.map((x) => h`<th scope="col" class="${/^(Amount|Cost|Price|Value|Paid|Spent|Trips|Guests|Bookings)$/.test(x) ? 'num' : ''}">${x}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  // Pass sort = { by, dir } (column number, 1 or -1) to make every heading a button that fires the 'sort' action.
+  W.table = (heads, rows, cls = '', sort = null) => h`<div class="table-wrap" tabindex="0" role="region" aria-label="Table, scrolls sideways on small screens"><table class="${cls}"><thead><tr>${heads.map((x, i) => h`<th scope="col" ${sort && sort.by === i ? raw(`aria-sort="${sort.dir > 0 ? 'ascending' : 'descending'}"`) : ''} class="${/^(Amount|Cost|Price|Value|Paid|Spent|Trips|Guests|Bookings)$/.test(x) ? 'num' : ''}">${sort ? h`<button type="button" class="sort" data-act="sort" data-by="${i}">${x}<span aria-hidden="true">${sort.by !== i ? '↕' : sort.dir > 0 ? '↑' : '↓'}</span></button>` : x}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  /* Profile pages: a panel per group of details. Its Edit button fires 'edit' with data-group. */
+  W.facts = (list) => h`<dl class="facts">${list.map(([k, v]) => h`<div><dt>${k}</dt><dd>${v || '–'}</dd></div>`)}</dl>`;
+  W.panel = (key, title, body, extra) => h`<section class="card"><div class="card-head"><h2>${title}</h2><div class="row-actions">${extra || ''}<button type="button" class="btn small" data-act="edit" data-group="${key}" aria-label="Edit ${title.toLowerCase()}">Edit</button></div></div>${body}</section>`;
+  W.recentChanges = (hist) => h`<section class="card"><h2>Recent changes</h2>${hist.length ? h`<ul class="plain">${hist.map((a) => h`<li>${a.summary}<span>${W.userName(a.by)}, ${W.short(a.at)} ${W.time(a.at)}</span></li>`)}</ul>` : h`<p class="muted">No changes recorded.</p>`}</section>`;
   W.guestLink = (g) => h`<a href="guest.html?id=${g.id}">${W.name(g)}</a>`;
   W.checkList = (list, showTour) => h`<ul class="checks">${list.map((c) => h`<li class="${c.level}"><a href="${c.href}"><span class="check-text">${c.text}</span>${c.detail || showTour ? h`<span class="check-detail">${[showTour ? c.tour.name : '', c.detail].filter(Boolean).join(' · ')}</span>` : ''}</a></li>`)}</ul>`;
   const LABEL = { 'passport.no': 'Passport number', 'passport.expiry': 'Passport expiry', 'arrival.at': 'Arrival time', 'departure.at': 'Departure time', payDue: 'Payment due', paidOn: 'Paid on', nextOn: 'Next step date', ownerId: 'Owner', leaderId: 'Tour leader', tourId: 'Tour', cap: 'Capacity', cover: 'Photo', from: 'From day', to: 'To day' };
@@ -112,6 +117,24 @@
   const acts = (W.acts = {});
   W.on = (name, fn) => { acts[name] = fn; };
   W.param = (k) => new URLSearchParams(location.search).get(k) || '';
+
+  /* Sorting for a list drawn into #rows. keys gives the value each column sorts on, in column order;
+     blanks always go last and ties fall back to the first column. Pass sort on to W.table. */
+  W.sortable = (keys, rows) => {
+    const sort = { by: 0, dir: 1 }, cmp = (a, b) => (typeof a === 'number' ? a - b : a.localeCompare(b, 'en', { sensitivity: 'base' }));
+    W.on('sort', (el) => {
+      const by = +el.dataset.by, box = document.getElementById('rows');
+      sort.dir = sort.by === by ? -sort.dir : 1; sort.by = by;
+      box.innerHTML = String(rows());
+      box.querySelector(`[data-by="${by}"]`).focus();
+    });
+    const order = (a, b) => {
+      const x = keys[sort.by](a) ?? '', y = keys[sort.by](b) ?? '';
+      if ((x === '') !== (y === '')) return x === '' ? 1 : -1;
+      return cmp(x, y) * sort.dir || cmp(keys[0](a), keys[0](b));
+    };
+    return { sort, order };
+  };
 
   /* ---------- shell ---------- */
   const NAV = [['dashboard', 'Today'], ['enquiries', 'Enquiries'], ['tours', 'Tours'], ['guests', 'Guests'], ['vendors', 'Vendors'], ['messages', 'Messages'], ['payments', 'Payments'], ['feedback', 'Feedback'], ['audit', 'Audit log'], ['photos', 'Photos'], ['users', 'Users']];
@@ -222,7 +245,7 @@
     const hotel = b.type === 'Hotel', groups = W.groupsOf(b.id), un = W.unassigned(t, b), warn = W.groupWarnings(t, b);
     const chip = (p) => {
       const g = p === 'leader' ? null : W.get('guests', p), s = g && W.seats(t.id).find((x) => x.guestId === p);
-      const sub = !g ? 'Tour leader' : hotel ? `Wants ${g.room.toLowerCase()}${g.roomNote ? ' · ' + g.roomNote : ''}` : b.meets && s[b.meets].at ? `${b.meets === 'arrival' ? 'Lands' : 'Flies'} ${W.time(s[b.meets].at)}` : g.mobility || g.home;
+      const sub = !g ? 'Tour leader' : hotel ? `${g.room === W.UNKNOWN ? 'Room type not recorded' : 'Wants ' + g.room.toLowerCase()}${g.roomNote ? ' · ' + g.roomNote : ''}` : b.meets && s[b.meets].at ? `${b.meets === 'arrival' ? 'Lands' : 'Flies'} ${W.time(s[b.meets].at)}` : g.mobility || g.home;
       return h`<button type="button" class="chip" draggable="true" data-act="move" data-person="${p}" data-booking="${b.id}"><span>${W.personName(t, p)}</span><small>${sub}</small></button>`;
     };
     return h`${warn.length ? h`<ul class="checks boxed">${warn.map((w) => h`<li class="bad"><span class="check-text">${w}</span></li>`)}</ul>` : ''}
@@ -374,32 +397,51 @@
     f.addEventListener('input', show); show();
   });
 
-  /* ---------- guest profile form, used on three pages ---------- */
+  /* ---------- guest profile form ----------
+     The guest page has a panel for each group, and W.guestForm(guest, null, key) edits one of them.
+     W.guestForm(null, done) adds a guest from personal details alone; the rest is filled in on their page. */
   const MEALS = ['No restrictions', 'Vegetarian', 'Vegan', 'Jain', 'Pescatarian', 'Halal', 'Kosher', 'Gluten free', 'Lactose free'];
-  W.guestForm = (g, done) => W.form({
-    title: g ? `Edit ${W.name(g)}` : 'Add a guest', wide: true, submit: g ? 'Save' : 'Add guest',
-    record: g || { meal: 'No restrictions', allergies: 'None', room: 'Single' },
-    fields: [
+  const guestGroups = (g) => [
+    { key: 'personal', label: 'Personal details', fields: [
       { name: 'title', label: 'Title', half: true }, { name: 'first', label: 'First name, as on passport', required: true, half: true }, { name: 'last', label: 'Last name, as on passport', required: true, half: true }, { name: 'dob', label: 'Date of birth', type: 'date', max: W.TODAY, required: true, half: true },
       { name: 'email', label: 'Email', type: 'email', required: true, half: true }, { name: 'phone', label: 'Phone', half: true }, { name: 'home', label: 'Home city', half: true }, { name: 'airport', label: 'Home airport code', half: true },
-      { type: 'heading', label: 'Passport' }, { name: 'nationality', label: 'Nationality', required: true, half: true }, { name: 'passport.no', label: 'Passport number', half: true }, { name: 'passport.expiry', label: 'Passport expiry', type: 'date', half: true },
-      { type: 'heading', label: 'Food and health' }, { name: 'meal', label: 'Meals', type: 'select', options: MEALS, required: true, half: true }, { name: 'allergies', label: 'Allergies', half: true }, { name: 'medical', label: 'Medical notes', half: true, hint: 'Seen by staff only, never on rosters' }, { name: 'mobility', label: 'Mobility', half: true, hint: 'Shown to drivers and guides' }, { name: 'weight', label: 'Body weight in kg', type: 'number', min: 0, max: 250, half: true, hint: 'Light aircraft operators need this' },
-      { type: 'heading', label: 'Room' }, { name: 'room', label: 'Room type', type: 'select', options: ['Single', 'Double', 'Twin'], required: true, half: true }, { name: 'partnerId', label: 'Travels with', type: 'select', options: [['', 'No one'], ...W.all('guests').filter((x) => !g || x.id !== g.id).map((x) => [x.id, W.name(x)])], half: true, hint: 'Partner sharing a double bed' }, { name: 'roomNote', label: 'Room requests' },
-      { type: 'heading', label: 'Emergency contact' }, { name: 'emergency.name', label: 'Name', half: true }, { name: 'emergency.relation', label: 'Relationship', half: true }, { name: 'emergency.phone', label: 'Phone', half: true },
-      { name: 'notes', label: 'Personal touches', type: 'textarea', hint: 'What they love, how they take their tea, what to avoid' },
-    ],
-    validate: (v) => (v['passport.no'] && !v['passport.expiry'] ? 'Add the passport expiry date too.' : ''),
-    onSave: (v, opId) => {
-      const id = g ? g.id : W.uid('g'), link = (d) => {
-        d.guests.forEach((x) => { if (x.id !== id && x.partnerId === id && x.id !== v.partnerId) x.partnerId = ''; });
-        const p = v.partnerId && d.guests.find((x) => x.id === v.partnerId);
-        if (p && p.partnerId !== id) { d.guests.forEach((x) => { if (x.id !== id && x.partnerId === p.id) x.partnerId = ''; }); p.partnerId = id; }
-      };
-      if (g) { const r = W.update('guests', id, v, { opId, summary: `Edited ${W.name(g)}` }); if (r.ok) W.quiet(link); W.toast(r.ok ? 'Saved' : 'Nothing changed'); }
-      else {
-        const o = { id, emergency: {}, passport: { no: '', expiry: '' } }; Object.entries(v).forEach(([k, x]) => W.setPath(o, k, x));
-        W.insert('guests', o, { opId, summary: `Added guest ${W.name(o)}` }); W.quiet(link); if (done) done(id, opId);
-      }
-    },
-  });
+    ] },
+    { key: 'passport', label: 'Passport', fields: [
+      { name: 'nationality', label: 'Nationality', required: true, half: true }, { name: 'passport.no', label: 'Passport number', half: true }, { name: 'passport.expiry', label: 'Passport expiry', type: 'date', half: true },
+    ] },
+    { key: 'health', label: 'Food and health', fields: [
+      { name: 'meal', label: 'Meals', type: 'select', options: MEALS, required: true, half: true }, { name: 'allergies', label: 'Allergies', half: true, hint: 'Write None if they have none' }, { name: 'medical', label: 'Medical notes', half: true, hint: 'Seen by staff only, never on rosters' }, { name: 'mobility', label: 'Mobility', half: true, hint: 'Shown to drivers and guides' }, { name: 'weight', label: 'Body weight in kg', type: 'number', min: 0, max: 250, half: true, hint: 'Light aircraft operators need this' },
+    ] },
+    { key: 'room', label: 'Room', fields: [
+      { name: 'room', label: 'Room type', type: 'select', options: ['Single', 'Double', 'Twin'], required: true, half: true }, { name: 'partnerId', label: 'Travels with', type: 'select', options: [['', 'No one'], ...W.all('guests').filter((x) => !g || x.id !== g.id).map((x) => [x.id, W.name(x)])], half: true, hint: 'Partner sharing a double bed' }, { name: 'roomNote', label: 'Room requests' },
+    ] },
+    { key: 'emergency', label: 'Emergency contact', fields: [
+      { name: 'emergency.name', label: 'Name', half: true }, { name: 'emergency.relation', label: 'Relationship', half: true }, { name: 'emergency.phone', label: 'Phone', half: true },
+    ] },
+    { key: 'notes', label: 'Personal touches', fields: [
+      { name: 'notes', label: 'What to remember', type: 'textarea', hint: 'What they love, how they take their tea, what to avoid' },
+    ] },
+  ];
+  W.guestForm = (g, done, key) => {
+    const groups = guestGroups(g), one = groups.find((x) => x.key === (g ? key : 'personal')), what = one.label.toLowerCase();
+    W.form({
+      title: g ? `Edit ${what}` : 'Add a guest', intro: g ? W.name(g) : 'Passport, meals, room and the rest are added on their page afterwards.', submit: g ? 'Save' : 'Add guest',
+      record: g || {},
+      fields: one.fields,
+      validate: (v) => (v['passport.no'] && !v['passport.expiry'] ? 'Add the passport expiry date too.' : ''),
+      onSave: (v, opId) => {
+        const id = g ? g.id : W.uid('g'), link = (d) => {
+          d.guests.forEach((x) => { if (x.id !== id && x.partnerId === id && x.id !== v.partnerId) x.partnerId = ''; });
+          const p = v.partnerId && d.guests.find((x) => x.id === v.partnerId);
+          if (p && p.partnerId !== id) { d.guests.forEach((x) => { if (x.id !== id && x.partnerId === p.id) x.partnerId = ''; }); p.partnerId = id; }
+        };
+        if (g) { const r = W.update('guests', id, v, { opId, summary: `Edited ${what} for ${W.name(g)}` }); if (r.ok && 'partnerId' in v) W.quiet(link); W.toast(r.ok ? 'Saved' : 'Nothing changed'); }
+        else {
+          // "Not recorded" and a blank allergy mean nobody has asked yet, which is not the same as none.
+          const o = { id, nationality: '', passport: { no: '', expiry: '' }, meal: W.UNKNOWN, allergies: '', medical: '', mobility: '', weight: 0, room: W.UNKNOWN, roomNote: '', partnerId: '', notes: '', emergency: {} }; Object.entries(v).forEach(([k, x]) => W.setPath(o, k, x));
+          W.insert('guests', o, { opId, summary: `Added guest ${W.name(o)}` }); if (done) done(id, opId);
+        }
+      },
+    });
+  };
 })();

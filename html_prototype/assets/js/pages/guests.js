@@ -1,10 +1,14 @@
 (function () {
   const W = window.W, { h } = W;
   let q = W.param('q'), only = '';
+  const URGENCY = ['Missing', 'Expires before return', 'Under 6 months left', 'Valid'];
+  // What each column sorts on, in column order.
+  const SORT = [(x) => x.g.last + ' ' + x.g.first, (x) => x.g.home, (x) => URGENCY.indexOf(x.p.text) + (x.g.passport.expiry || ''), (x) => x.g.meal + (W.hasAllergy(x.g) ? ' 0' + x.g.allergies : ' 1'), (x) => (x.next ? x.next.tour.start : ''), (x) => x.trips];
+  const { sort, order } = W.sortable(SORT, () => rows());
   W.on('add', () => W.guestForm(null, (id) => { location.href = `guest.html?id=${id}`; }));
   const rows = () => {
-    const list = W.all('guests').filter((g) => `${W.name(g)} ${g.nationality} ${g.home} ${g.meal} ${g.allergies}`.toLowerCase().includes(q.toLowerCase().trim())).filter((g) => (only === 'passport' ? W.passportState(g).level === 'bad' : only === 'allergy' ? W.hasAllergy(g) : only === 'repeat' ? W.trips(g.id).length > 1 : true)).sort((a, b) => (a.last + a.first < b.last + b.first ? -1 : 1));
-    return list.length ? W.table(['Guest', 'Home', 'Passport', 'Meals and allergies', 'Next tour', 'Trips'], list.map((g) => { const tr = W.trips(g.id), next = tr.filter((x) => x.tour.end >= W.TODAY).pop(), p = W.passportState(g, next && next.tour); return h`<tr><th scope="row">${W.guestLink(g)}<small>${g.nationality}</small></th><td>${g.home || '–'}</td><td>${W.badge(p.text)}</td><td>${g.meal}${W.hasAllergy(g) ? h`<small class="late">Allergy: ${g.allergies}</small>` : ''}</td><td>${next ? h`<a href="tour.html?id=${next.tour.id}">${next.tour.name}</a><small>${W.short(next.tour.start)}</small>` : '–'}</td><td class="num">${tr.length}</td></tr>`; })) : W.empty('No guests match', 'Try a different name or clear the filter.');
+    const list = W.all('guests').filter((g) => `${W.name(g)} ${g.nationality} ${g.home} ${g.meal} ${g.allergies}`.toLowerCase().includes(q.toLowerCase().trim())).filter((g) => (only === 'passport' ? W.passportState(g).level === 'bad' : only === 'allergy' ? W.hasAllergy(g) : only === 'repeat' ? W.trips(g.id).length > 1 : true)).map((g) => { const tr = W.trips(g.id), next = tr.filter((x) => x.tour.end >= W.TODAY).pop(); return { g, next, trips: tr.length, p: W.passportState(g, next && next.tour) }; }).sort(order);
+    return list.length ? W.table(['Guest', 'Home', 'Passport', 'Meals and allergies', 'Next tour', 'Trips'], list.map(({ g, next, trips, p }) => h`<tr><th scope="row">${W.guestLink(g)}<small>${g.nationality}</small></th><td>${g.home || '–'}</td><td>${W.badge(p.text)}</td><td>${g.meal}${W.hasAllergy(g) ? h`<small class="late">Allergy: ${g.allergies}</small>` : ''}</td><td>${next ? h`<a href="tour.html?id=${next.tour.id}">${next.tour.name}</a><small>${W.short(next.tour.start)}</small>` : '–'}</td><td class="num">${trips}</td></tr>`), '', sort) : W.empty('No guests match', 'Try a different name or clear the filter.');
   };
   W.page({
     nav: 'guests', title: 'Guests',
