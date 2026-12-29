@@ -86,7 +86,7 @@
     let input;
     if (f.type === 'select') input = h`<select id="${id}" name="${f.name}" ${req}>${f.options.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return h`<option value="${v}" ${String(v) === String(val ?? '') ? 'selected' : ''}>${l}</option>`; })}</select>`;
     else if (f.type === 'textarea') input = h`<textarea id="${id}" name="${f.name}" rows="${f.rows || 3}" ${req}>${val ?? ''}</textarea>`;
-    else input = h`<input id="${id}" name="${f.name}" type="${f.type || 'text'}" value="${f.type === 'datetime-local' ? (val || '').slice(0, 16) : val ?? ''}" ${f.min != null ? h`min="${f.min}"` : ''} ${f.max != null ? h`max="${f.max}"` : ''} ${req}>`;
+    else input = h`<input id="${id}" name="${f.name}" type="${f.type || 'text'}" value="${f.type === 'datetime-local' ? (val || '').slice(0, 16) : val ?? ''}" ${f.min != null ? h`min="${f.min}"` : ''} ${f.max != null ? h`max="${f.max}"` : ''} ${f.readonly ? 'readonly' : ''} ${req}>`;
     return h`<div class="field ${f.half ? 'half' : ''}"><label for="${id}">${f.label}${f.required ? '' : h` <span class="optional">optional</span>`}</label>${input}${f.hint ? h`<p class="hint">${f.hint}</p>` : ''}</div>`;
   };
   W.form = ({ title, fields, record = {}, submit = 'Save', intro, extra, wide, validate, onSave }) => {
@@ -111,6 +111,33 @@
       if (onSave(v, opId, form) !== false) { d.close(); W.refresh(); }
     });
     return d;
+  };
+
+  /* Payment terms: the same fields wherever a guest joins a tour or their trip is edited.
+     x = { price, pct1, due1, pct2, due2, paid } where paid is as in W.termAmounts. */
+  W.termFields = (x, label = 'Total price, USD', hint = '') => {
+    const [a, b] = x.paid || [null, null], any = a != null || b != null;
+    return [{ type: 'heading', label: 'Payment terms' }, { name: 'price', label, type: 'number', min: 0, required: true, value: x.price, hint: a != null && b != null ? 'Fully paid, so the price is fixed.' : hint, readonly: a != null && b != null },
+      { name: 'pct1', label: 'Deposit, %', type: 'number', min: 1, max: 99, required: true, half: true, value: x.pct1, hint: ' ', readonly: any }, { name: 'due1', label: 'Deposit due', type: 'date', required: true, half: true, value: x.due1, readonly: a != null },
+      { name: 'pct2', label: 'Balance, %', type: 'number', min: 1, max: 99, required: true, half: true, value: x.pct2, hint: ' ', readonly: any }, { name: 'due2', label: 'Balance due', type: 'date', required: true, half: true, value: x.due2, readonly: b != null }];
+  };
+  W.checkTerms = (v, paid = [null, null]) => {
+    if (paid[0] == null && paid[1] == null && v.pct1 + v.pct2 !== 100) return `Deposit and balance must add up to 100%. They add up to ${v.pct1 + v.pct2}%.`;
+    if (v.due1 > v.due2 && !(paid[0] != null && paid[1] != null)) return 'The balance cannot be due before the deposit.';
+    return '';
+  };
+  // Keeps the two percentages at 100 and shows what each comes to. Returns a function that adds to the price.
+  W.linkTerms = (d, paid = [null, null]) => {
+    const f = d.querySelector('form').elements, open = paid[0] == null && paid[1] == null;
+    const show = () => {
+      const price = Number(f.price.value), sums = W.termAmounts(price, Number(f.pct1.value), paid);
+      if (!open && price) { f.pct1.value = Math.round(sums[0] / price * 100); f.pct2.value = 100 - f.pct1.value; }
+      [f.pct1, f.pct2].forEach((el, i) => { el.closest('.field').querySelector('.hint').textContent = W.usd(sums[i]) + (paid[i] != null ? ', received' : ''); });
+    };
+    const pair = (from, to) => from.addEventListener('input', () => { const n = Number(from.value); if (Number.isInteger(n) && n > 0 && n < 100) to.value = 100 - n; show(); });
+    pair(f.pct1, f.pct2); pair(f.pct2, f.pct1);
+    f.price.addEventListener('input', show); show();
+    return (n) => { f.price.value = Number(f.price.value) + n; show(); };
   };
 
   /* ---------- events: one delegated click listener ---------- */

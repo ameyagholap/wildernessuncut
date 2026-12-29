@@ -30,16 +30,18 @@
     const words = e.name.split(' ');
     const fields = [];
     for (let i = 0; i < e.party; i++) fields.push({ type: 'heading', label: e.party > 1 ? `Guest ${i + 1}` : 'Guest' }, { name: `f${i}`, label: 'First name, as on passport', required: true, half: true, value: i ? '' : words[0] }, { name: `l${i}`, label: 'Last name, as on passport', required: true, half: true, value: words[words.length - 1] }, { name: `d${i}`, label: 'Date of birth', type: 'date', max: W.TODAY, required: true, half: true }, { name: `n${i}`, label: 'Nationality', required: true, half: true });
-    W.form({
-      title: `Confirm ${e.name} on ${t.name}`, wide: true, submit: 'Confirm booking', intro: `Creates ${W.plural(e.party, 'guest profile')} and a payment schedule: 25% deposit in 7 days, balance ${W.short(W.addDays(t.start, -60))} or with the deposit if that has passed.`,
-      fields: [...fields, { type: 'heading', label: 'Room' }, { name: 'room', label: 'Room type', type: 'select', options: e.party > 1 ? ['Double', 'Twin', 'Single'] : ['Single', 'Twin'], required: true, half: true, hint: `Single adds ${W.usd(t.supplement)} per person` }],
+    const d = W.form({
+      title: `Confirm ${e.name} on ${t.name}`, wide: true, submit: 'Confirm booking', intro: `Creates ${W.plural(e.party, 'guest profile')}, ${e.party > 1 ? 'each with' : 'with'} these payment terms.`,
+      fields: [...fields, { type: 'heading', label: 'Room' }, { name: 'room', label: 'Room type', type: 'select', options: e.party > 1 ? ['Double', 'Twin', 'Single'] : ['Single', 'Twin'], required: true, half: true, hint: `Single adds ${W.usd(t.supplement)} per person` },
+        ...W.termFields({ price: t.price + (e.party > 1 ? 0 : t.supplement), ...W.defaultTerms(t) }, e.party > 1 ? 'Price per person, USD' : 'Total price, USD', 'Starts at the tour price for the room chosen. Change it if you agreed something else.')],
+      validate: (v) => W.checkTerms(v),
       onSave: (v, opId) => {
         const res = W.commit({ action: 'Confirmed', entity: 'enquiries', id: e.id, tourId: t.id, opId, summary: `Confirmed ${e.name} (${W.plural(e.party, 'guest')}) on ${t.name}` }, (d) => {
           const ids = [];
           for (let i = 0; i < e.party; i++) {
             const id = W.uid('g'); ids.push(id);
             d.guests.push({ id, title: '', first: v[`f${i}`], last: v[`l${i}`], dob: v[`d${i}`], nationality: v[`n${i}`], home: '', airport: '', phone: i ? '' : e.phone, email: i ? '' : e.email, passport: { no: '', expiry: '' }, meal: W.UNKNOWN, allergies: '', medical: '', mobility: '', room: v.room, roomNote: '', partnerId: '', weight: 0, notes: e.notes || '', emergency: {} });
-            const s = W.newSeat(t, id, v.room === 'Single'); d.tourGuests.push(s); d.payments.push(...W.schedule(s, t));
+            const s = W.newSeat(t, id, v.price); d.tourGuests.push(s); d.payments.push(...W.schedule(s, v));
           }
           if (e.party === 2 && v.room === 'Double') { d.guests.find((g) => g.id === ids[0]).partnerId = ids[1]; d.guests.find((g) => g.id === ids[1]).partnerId = ids[0]; }
           const x = d.enquiries.find((y) => y.id === e.id), from = x.stage; x.stage = 'Won';
@@ -48,6 +50,9 @@
         if (res.ok) W.toast(`${e.name} confirmed`, { href: `tour-guests.html?id=${t.id}`, label: 'Open guest list' });
       },
     });
+    const addToPrice = W.linkTerms(d), room = d.querySelector('[name=room]');
+    let was = room.value;
+    room.addEventListener('change', () => { addToPrice(((room.value === 'Single') - (was === 'Single')) * t.supplement); was = room.value; });
   };
   W.on('add', () => form());
   W.on('edit', (el) => form(W.get('enquiries', el.dataset.id)));

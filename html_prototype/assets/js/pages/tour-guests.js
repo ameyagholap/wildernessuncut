@@ -2,23 +2,30 @@
   const W = window.W, { h } = W, VISA = ['Not needed', 'To apply', 'Applied', 'Granted'];
   W.on('trip', (el) => {
     const s = W.get('tourGuests', el.dataset.id), g = W.get('guests', s.guestId), t = W.get('tours', s.tourId);
-    W.form({
+    const pays = W.all('payments').filter((p) => p.seatId === s.id), paid = pays.map((p) => (p.paidOn ? p.amount : null)), pct1 = s.price ? Math.round(pays[0].amount / s.price * 100) : 25;
+    const d = W.form({
       title: `${W.name(g)} on ${t.name}`, record: s,
       fields: [{ type: 'heading', label: 'Visa' }, { name: 'visa.status', label: 'Status', type: 'select', options: VISA, required: true, half: true }, { name: 'visa.no', label: 'Visa number', half: true }, { name: 'visa.expiry', label: 'Visa expiry', type: 'date', half: true },
         { type: 'heading', label: 'Paperwork received' }, { name: 'docs.insurance', label: 'Travel insurance', type: 'check' }, { name: 'docs.waiver', label: 'Signed waiver', type: 'check' }, { name: 'docs.medical', label: t.medical ? 'Medical form (needed for this tour)' : 'Medical form (not needed for this tour)', type: 'check' },
-        { type: 'heading', label: 'Something to celebrate' }, { name: 'occasion', label: 'Occasion', half: true, hint: 'Birthdays on tour appear by themselves' }, { name: 'occasionDate', label: 'Date', type: 'date', min: t.start, max: t.end, half: true }, { name: 'price', label: 'Agreed price, USD', type: 'number', min: 0, required: true, half: true, hint: 'Changes the unpaid balance to match' }],
+        { type: 'heading', label: 'Something to celebrate' }, { name: 'occasion', label: 'Occasion', half: true, hint: 'Birthdays on tour appear by themselves' }, { name: 'occasionDate', label: 'Date', type: 'date', min: t.start, max: t.end, half: true },
+        ...W.termFields({ price: s.price, pct1, due1: pays[0].due, pct2: 100 - pct1, due2: pays[1].due, paid }, 'Total price, USD', `Tour price ${W.usd(t.price)}, single supplement ${W.usd(t.supplement)}`)],
       extra: W.status(t) === 'Completed' ? '' : h`<button type="button" class="link danger-text" data-act="cancel-seat" data-id="${s.id}">Take ${g.first} off this tour</button>`,
       validate: (v) => {
         if (v['visa.status'] === 'Granted' && v['visa.expiry'] && v['visa.expiry'] < t.end) return 'That visa expires before the tour ends.';
-        const paid = W.sum(W.all('payments').filter((p) => p.seatId === s.id && p.paidOn), (p) => p.amount), open = W.all('payments').some((p) => p.seatId === s.id && !p.paidOn);
-        return v.price !== s.price && (!open || v.price < paid) ? `${W.usd(paid)} is already paid and there is no open balance to adjust.` : '';
+        const got = W.sum(paid, (x) => x);
+        return v.price < got ? `${W.usd(got)} has already been received, so the price cannot be lower.` : W.checkTerms(v, paid);
       },
       onSave: (v, opId) => {
-        const delta = v.price - s.price, r = W.update('tourGuests', s.id, v, { opId, tourId: t.id, summary: `Edited trip details for ${W.name(g)}` });
-        if (r.ok && delta) W.quiet((d) => { const p = d.payments.filter((x) => x.seatId === s.id && !x.paidOn).pop(); if (p) p.amount += delta; });
+        const { pct1: p1, due1, pct2: p2, due2, ...seat } = v, sums = v.price !== s.price || p1 !== pct1 ? W.termAmounts(v.price, p1, paid) : pays.map((p) => p.amount);
+        const also = (d, changes) => pays.forEach(({ id }, i) => {
+          const p = d.payments.find((x) => x.id === id), next = { amount: sums[i], due: i ? due2 : due1 };
+          Object.keys(next).forEach((k) => { if (p[k] !== next[k]) { changes.push({ field: `${p.label} ${k}`, from: p[k], to: next[k] }); p[k] = next[k]; } });
+        });
+        const r = W.update('tourGuests', s.id, seat, { opId, tourId: t.id, also, summary: `Edited trip details for ${W.name(g)}` });
         W.toast(r.ok ? 'Saved' : 'Nothing changed');
       },
     });
+    W.linkTerms(d, paid);
   });
   W.on('cancel-seat', (el) => {
     const s = W.get('tourGuests', el.dataset.id), g = W.get('guests', s.guestId), t = W.get('tours', s.tourId);
@@ -37,23 +44,28 @@
       },
     });
   });
-  const addSeat = (t, guestId, single, opId) => {
+  const addSeat = (t, guestId, single, terms, opId) => {
     const g = W.get('guests', guestId);
-    return W.commit({ action: 'Added', entity: 'tourGuests', id: guestId, tourId: t.id, opId, summary: `Added ${W.name(g)} to ${t.name}` }, (d) => { const s = W.newSeat(t, guestId, single); d.tourGuests.push(s); d.payments.push(...W.schedule(s, t));
+    return W.commit({ action: 'Added', entity: 'tourGuests', id: guestId, tourId: t.id, opId, summary: `Added ${W.name(g)} to ${t.name}` }, (d) => { const s = W.newSeat(t, guestId, terms.price), pays = W.schedule(s, terms); d.tourGuests.push(s); d.payments.push(...pays);
+      const changes = [{ field: 'price', from: '', to: s.price }, ...pays.flatMap((p) => [{ field: `${p.label} amount`, from: '', to: p.amount }, { field: `${p.label} due`, from: '', to: p.due }])];
       const x = d.guests.find((y) => y.id === guestId);
-      if (single && x.room === W.UNKNOWN) { x.room = 'Single'; return [{ field: 'room', from: W.UNKNOWN, to: 'Single' }]; }
+      if (single && x.room === W.UNKNOWN) { x.room = 'Single'; changes.push({ field: 'room', from: W.UNKNOWN, to: 'Single' }); }
+      return changes;
     });
   };
   W.on('add-seat', (el) => {
     const t = W.get('tours', el.dataset.id);
     if (W.open(t) < 1) { W.toast(`${t.name} is full${W.held(t) ? ', counting held spaces' : ''}.`); return; }
     const on = new Set(W.seats(t.id).map((s) => s.guestId)), free = W.all('guests').filter((g) => !on.has(g.id)).sort((a, b) => (a.last < b.last ? -1 : 1));
-    W.form({
+    const d = W.form({
       title: `Add a guest to ${t.name}`, submit: 'Add to tour', intro: 'Someone new? Create their profile first, then add them here.', record: { guest: el.dataset.guest },
-      fields: [{ name: 'guest', label: 'Guest', type: 'select', options: [['', 'Choose a guest'], ...free.map((g) => [g.id, `${g.last}, ${g.first}${g.home || g.nationality ? ` (${g.home || g.nationality})` : ''}`])], required: true }, { name: 'single', label: `Single room (adds ${W.usd(t.supplement)})`, type: 'check' }],
+      fields: [{ name: 'guest', label: 'Guest', type: 'select', options: [['', 'Choose a guest'], ...free.map((g) => [g.id, `${g.last}, ${g.first}${g.home || g.nationality ? ` (${g.home || g.nationality})` : ''}`])], required: true }, { name: 'single', label: `Single room (adds ${W.usd(t.supplement)})`, type: 'check' }, ...W.termFields({ price: t.price, ...W.defaultTerms(t) }, 'Total price, USD', 'Starts at the tour price. Change it if you agreed something else.')],
       extra: h`<button type="button" class="link" data-act="new-guest" data-id="${t.id}">Create a new guest profile</button>`,
-      onSave: (v, opId) => { if (addSeat(t, v.guest, v.single, opId).ok) W.toast('Added to the tour'); },
+      validate: (v) => W.checkTerms(v),
+      onSave: (v, opId) => { if (addSeat(t, v.guest, v.single, v, opId).ok) W.toast('Added to the tour'); },
     });
+    const addToPrice = W.linkTerms(d), single = d.querySelector('[name=single]');
+    single.addEventListener('change', () => addToPrice(single.checked ? t.supplement : -t.supplement));
   });
   W.on('new-guest', (el) => {
     el.closest('dialog').close();

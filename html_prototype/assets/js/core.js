@@ -141,6 +141,7 @@
       changes.push(PRIVATE.test(path) ? { field: path, from: from ? 'hidden' : '', to: to ? 'hidden' : '' } : { field: path, from: from ?? '', to: to ?? '' });
       W.setPath(obj, path, to);
     });
+    if (meta.also) meta.also(d, changes); // linked records saved and logged with this one
     return changes.length ? changes : false;
   });
   W.insert = (coll, obj, meta) => W.commit({ action: 'Added', entity: coll, id: obj.id, ...meta }, (d) => { d[coll].push(obj); });
@@ -323,16 +324,22 @@
       vendorPaid: W.sum(bk.filter((b) => b.paidOn), (b) => b.cost), payments: pay, bookings: bk,
     };
   };
-  /* 25% deposit now, balance 60 days before departure (or now, if that has passed). */
-  W.schedule = (seat, t) => {
-    const dep = Math.round(seat.price * 0.25), bal = W.addDays(t.start, -60);
-    return [
-      { id: W.uid('pay'), seatId: seat.id, label: 'Deposit', due: W.addDays(W.TODAY, 7), amount: dep, paidOn: '' },
-      { id: W.uid('pay'), seatId: seat.id, label: 'Balance', due: bal > W.addDays(W.TODAY, 7) ? bal : W.addDays(W.TODAY, 7), amount: seat.price - dep, paidOn: '' },
-    ];
+  /* Payment terms are agreed per guest: a deposit and a balance, as percentages that add up to 100, each with
+     a due date. Suggested: 25% in 7 days, the rest 60 days before departure (or with the deposit if that has passed). */
+  W.defaultTerms = (t) => {
+    const soon = W.addDays(W.TODAY, 7), bal = W.addDays(t.start, -60);
+    return { pct1: 25, due1: soon, pct2: 75, due2: bal > soon ? bal : soon };
   };
-  W.newSeat = (t, guestId, single) => ({
-    id: W.uid('seat'), tourId: t.id, guestId, status: 'Confirmed', price: t.price + (single ? t.supplement : 0),
+  // What each payment comes to. paid holds the amounts already received (null if not); those never change.
+  W.termAmounts = (price, pct1, paid = [null, null]) => {
+    if (paid[0] != null) return [paid[0], paid[1] != null ? paid[1] : price - paid[0]];
+    if (paid[1] != null) return [price - paid[1], paid[1]];
+    const first = Math.round(price * pct1 / 100);
+    return [first, price - first];
+  };
+  W.schedule = (seat, terms) => W.termAmounts(seat.price, terms.pct1).map((amount, i) => ({ id: W.uid('pay'), seatId: seat.id, label: i ? 'Balance' : 'Deposit', due: i ? terms.due2 : terms.due1, amount, paidOn: '' }));
+  W.newSeat = (t, guestId, price) => ({
+    id: W.uid('seat'), tourId: t.id, guestId, status: 'Confirmed', price,
     visa: { status: 'To apply', no: '', expiry: '' }, docs: { insurance: false, waiver: false, medical: false },
     arrival: { flight: '', from: '', at: '' }, departure: { flight: '', from: '', at: '' }, occasion: '',
   });

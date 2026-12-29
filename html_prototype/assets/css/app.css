@@ -150,6 +150,7 @@ thead th { border-top: 0; font-size: 13px; font-weight: 600; color: var(--soft);
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; } .field, .form-heading, .check-field { grid-column: 1 / -1; min-width: 0; } .field.half { grid-column: span 1; }
 .field label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; } .optional { font-weight: 500; color: var(--soft); font-size: 13px; }
 .field input, .field select, .field textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; } .field textarea { resize: vertical; line-height: 1.5; }
+.field input[readonly] { background: var(--paper); color: var(--soft); }
 .hint { font-size: 13px; color: var(--soft); margin-top: 4px; } .intro { margin-bottom: 16px; color: var(--soft); } .form-heading { margin-top: 10px; } form > .form-heading { margin: 20px 0 8px; } .form-error { margin-top: 14px; background: var(--bad-bg); color: var(--bad); padding: 9px 12px; border-radius: 6px; font-weight: 600; }
 .check-field { display: flex; align-items: center; gap: 8px; min-height: 28px; } .check-field input { width: 18px; height: 18px; accent-color: var(--green); flex: none; }
 .people { border: 1px solid var(--line); border-radius: 6px; margin: 16px 0 0; padding: 8px 14px 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); } .people legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
