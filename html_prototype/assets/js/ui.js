@@ -29,12 +29,14 @@
   W.table = (heads, rows, cls = '') => h`<div class="table-wrap" tabindex="0" role="region" aria-label="Table, scrolls sideways on small screens"><table class="${cls}"><thead><tr>${heads.map((x) => h`<th scope="col" class="${/^(Amount|Cost|Price|Value|Paid|Spent|Trips|Guests|Bookings)$/.test(x) ? 'num' : ''}">${x}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
   W.guestLink = (g) => h`<a href="guest.html?id=${g.id}">${W.name(g)}</a>`;
   W.checkList = (list, showTour) => h`<ul class="checks">${list.map((c) => h`<li class="${c.level}"><a href="${c.href}"><span class="check-text">${c.text}</span>${c.detail || showTour ? h`<span class="check-detail">${[showTour ? c.tour.name : '', c.detail].filter(Boolean).join(' · ')}</span>` : ''}</a></li>`)}</ul>`;
-  const LABEL = { 'passport.no': 'Passport number', 'passport.expiry': 'Passport expiry', 'arrival.at': 'Arrival time', 'departure.at': 'Departure time', payDue: 'Payment due', paidOn: 'Paid on', nextOn: 'Next step date', ownerId: 'Owner', leaderId: 'Tour leader', tourId: 'Tour', cap: 'Capacity', from: 'From day', to: 'To day' };
+  const LABEL = { 'passport.no': 'Passport number', 'passport.expiry': 'Passport expiry', 'arrival.at': 'Arrival time', 'departure.at': 'Departure time', payDue: 'Payment due', paidOn: 'Paid on', nextOn: 'Next step date', ownerId: 'Owner', leaderId: 'Tour leader', tourId: 'Tour', cap: 'Capacity', cover: 'Photo', from: 'From day', to: 'To day' };
   W.fieldLabel = (f) => LABEL[f] || (/^days\.\d+\./.test(f) ? `Day ${+f.split('.')[1] + 1} ${f.split('.')[2] === 'plan' ? 'timings' : f.split('.')[2]}` : '') || f.replace(/\./g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()).replace(/ [A-Z]/g, (c) => c.toLowerCase());
   W.fieldValue = (f, v) => {
     if (v === '' || v == null) return 'empty';
     if (v === true || v === false) return v ? 'Yes' : 'No';
     if (/ownerId|leaderId/.test(f)) return W.userName(v);
+    if (/(^|\.)(cover|photo)$/.test(f)) return (W.get('photos', v) || {}).name || 'a removed photo';
+    if (f === 'days') return W.plural(v.length, 'day');
     if (f === 'tourId') return (W.get('tours', v) || {}).name || v;
     if (/^\d{4}-\d\d-\d\d(T.*)?$/.test(v)) return (W.date(v) + ' ' + W.time(v)).trim();
     return String(v);
@@ -74,6 +76,7 @@
     if (f.type === 'heading') return h`<h3 class="form-heading">${f.label}</h3>`;
     const val = f.value !== undefined ? f.value : W.getPath(rec, f.name), id = 'f_' + f.name.replace(/\W/g, '_');
     if (f.type === 'check') return h`<label class="check-field"><input type="checkbox" name="${f.name}" ${val ? 'checked' : ''}> ${f.label}</label>`;
+    if (f.type === 'photo') return h`<fieldset class="photo-field"><legend>${f.label}${f.required ? '' : h` <span class="optional">optional</span>`}</legend><div class="photo-pick">${f.required ? '' : h`<label><input type="radio" name="${f.name}" value="" ${val ? '' : 'checked'}><span class="no-photo">No photo</span></label>`}${W.all('photos').map((p) => h`<label><input type="radio" name="${f.name}" value="${p.id}" ${p.id === val ? 'checked' : ''} ${f.required ? 'required' : ''}><img src="${W.photo(p.id)}" alt=""><span>${p.name}</span></label>`)}</div><p class="hint">${W.isAdmin() ? 'Add more on the Photos page.' : 'The admin can add more photos.'}</p></fieldset>`;
     const req = f.required ? 'required' : '';
     let input;
     if (f.type === 'select') input = h`<select id="${id}" name="${f.name}" ${req}>${f.options.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return h`<option value="${v}" ${String(v) === String(val ?? '') ? 'selected' : ''}>${l}</option>`; })}</select>`;
@@ -111,7 +114,7 @@
   W.param = (k) => new URLSearchParams(location.search).get(k) || '';
 
   /* ---------- shell ---------- */
-  const NAV = [['dashboard', 'Today'], ['enquiries', 'Enquiries'], ['tours', 'Tours'], ['guests', 'Guests'], ['vendors', 'Vendors'], ['messages', 'Messages'], ['payments', 'Payments'], ['feedback', 'Feedback'], ['audit', 'Audit log'], ['users', 'Users']];
+  const NAV = [['dashboard', 'Today'], ['enquiries', 'Enquiries'], ['tours', 'Tours'], ['guests', 'Guests'], ['vendors', 'Vendors'], ['messages', 'Messages'], ['payments', 'Payments'], ['feedback', 'Feedback'], ['audit', 'Audit log'], ['photos', 'Photos'], ['users', 'Users']];
   let current = null;
   W.refresh = () => {
     if (!current) return;
@@ -130,7 +133,7 @@
       <aside class="side" id="side">
         <a href="dashboard.html" class="side-logo" aria-label="Wilderness Uncut, go to Today">${W.logo()}</a>
         <form class="side-search" action="guests.html" role="search">${W.icon('search')}<input name="q" type="search" aria-label="Find a guest" placeholder="Find a guest"></form>
-        <nav aria-label="Main">${NAV.filter(([k]) => k !== 'users' || W.isAdmin()).map(([k, l]) => h`<a href="${k}.html" ${p.nav === k ? raw('aria-current="page"') : ''}>${l}</a>`)}</nav>
+        <nav aria-label="Main">${NAV.filter(([k]) => !['photos', 'users'].includes(k) || W.isAdmin()).map(([k, l]) => h`<a href="${k}.html" ${p.nav === k ? raw('aria-current="page"') : ''}>${l}</a>`)}</nav>
         <div class="side-foot"><p class="who">${me.name}<span>${me.role === 'admin' ? 'Admin' : me.job}</span></p><button type="button" class="link" data-act="sign-out">Sign out</button><button type="button" class="link" data-act="reset">Reset sample data</button><p class="demo-note">Prototype. Sample data, dated ${W.date(W.TODAY)}. Nothing is really sent.</p></div>
       </aside>
       <main id="main" tabindex="-1"></main><div id="toasts" role="status" aria-live="polite"></div>`);
@@ -147,6 +150,54 @@
 
   /* ---------- tour pages: shared header ---------- */
   const TABS = [['tour', 'Overview'], ['tour-itinerary', 'Itinerary'], ['tour-guests', 'Guests'], ['tour-bookings', 'Bookings'], ['tour-arrivals', 'Flights in and out'], ['tour-rooming', 'Rooms'], ['tour-transport', 'Vehicles'], ['tour-messages', 'Rosters and updates'], ['tour-money', 'Money'], ['tour-feedback', 'Feedback']];
+  /* One form for adding and editing a tour: W.tourForm() adds, W.tourForm(tour) edits.
+     Bookings and day plans use day numbers, so a new first day moves them all. A new length adds
+     blank days at the end or removes the last ones; days with bookings on them are never removed. */
+  W.on('edit-tour', (el) => W.tourForm(W.get('tours', el.dataset.id)));
+  W.tourForm = (t) => {
+    const taken = t ? W.seats(t.id).length + W.held(t) : 0;
+    const length = (v) => W.daysBetween(v.start, v.end) + 1;
+    let agreed = 0; // the shorter length the user has already been warned about
+    const d = W.form({
+      title: t ? `Edit ${t.name}` : 'Add a tour', submit: t ? 'Save' : 'Add tour', wide: true, record: t || { cap: 12, leaderId: 'u2', cover: W.all('photos')[0].id },
+      fields: [{ name: 'name', label: 'Tour name', required: true }, { name: 'place', label: 'Destination', required: true, hint: 'Shown under the tour name' },
+        { name: 'start', label: 'First day', type: 'date', min: t ? null : W.TODAY, required: true, half: true, hint: t ? 'Day plans and bookings move with it. Guest flights and payment due dates do not.' : '' }, { name: 'end', label: 'Last day', type: 'date', required: true, half: true, hint: t ? 'A later date adds blank days at the end.' : '' },
+        { name: 'leaderId', label: 'Tour leader', type: 'select', options: W.all('users').filter((u) => u.active || (t && u.id === t.leaderId)).map((u) => [u.id, u.name]), required: true, half: true }, { name: 'cap', label: 'Max Capacity', type: 'number', min: 1, max: 12, required: true, half: true, hint: 'Groups are kept to 12' }, { name: 'price', label: 'Price per person, USD', type: 'number', min: 1, required: true, half: true, hint: t ? 'Applies to new bookings only' : '' }, { name: 'supplement', label: 'Single supplement, USD', type: 'number', min: 0, half: true }, { name: 'cover', label: 'Photo', type: 'photo', required: true }, { name: 'medical', label: 'Guests need a medical form', type: 'check' }, { name: 'visaNote', label: 'Visa advice', type: 'textarea' }, { name: 'packing', label: 'Packing advice', type: 'textarea' }],
+      validate: (v) => {
+        const n = length(v);
+        if (n < 2) return 'The last day must be after the first day.';
+        if (n > 40) return 'A tour can be 40 days at most.';
+        if (!t) return '';
+        if (v.cap < taken) return `${taken} places are already taken or held.`;
+        const booked = W.bookingsOf(t.id).filter((b) => b.to > n);
+        if (booked.length) return `That makes the tour ${n} days, but these bookings run later: ${booked.map((b) => `${b.title} (to day ${b.to})`).join(', ')}. Change or remove them first.`;
+        const lost = t.days.slice(n).filter((x) => x.text || x.plan || x.photo || x.route !== 'To be planned');
+        if (lost.length && agreed !== n) { agreed = n; return `This removes the plans for ${lost.map((x) => `day ${x.n} (${x.title})`).join(', ')}. Save again to go ahead.`; }
+        return '';
+      },
+      onSave: (v, opId) => {
+        if (!t) {
+          const id = W.uid('tour'), days = Array.from({ length: length(v) }, (_, i) => W.blankDay(i + 1));
+          Object.assign(days[0], { route: `Arrive, ${v.place}`, title: 'Welcome' });
+          W.insert('tours', { id, ...v, days, itineraryChangedAt: '' }, { opId, tourId: id, summary: `Added tour ${v.name}` });
+          W.toast(`${v.name} added`, { href: `tour-itinerary.html?id=${id}`, label: 'Plan the days' });
+          return;
+        }
+        const n = length(v), moved = v.start !== t.start || v.end !== t.end, patch = { ...v };
+        if (n !== t.days.length) patch.days = Array.from({ length: n }, (_, i) => t.days[i] || W.blankDay(i + 1));
+        const r = W.update('tours', t.id, patch, { opId, tourId: t.id, summary: `Edited ${v.name}` });
+        if (!r.ok) { W.toast('Nothing changed'); return; }
+        if (!moved) { W.toast('Saved'); return; }
+        W.quiet((x) => { x.tours.find((y) => y.id === t.id).itineraryChangedAt = W.now(); });
+        W.toast('Saved with new dates. Guests have not been told.', { href: `tour-messages.html?id=${t.id}&compose=change`, label: 'Write to guests' });
+      },
+    });
+    // Moving the first day keeps the length, so the last day follows it. A new tour starts at 8 days.
+    const { start, end } = d.querySelector('form').elements;
+    let nights = t ? W.daysBetween(t.start, t.end) : 7;
+    start.addEventListener('change', () => { if (start.value) end.value = W.addDays(start.value, nights); });
+    end.addEventListener('change', () => { if (start.value && end.value > start.value) nights = W.daysBetween(start.value, end.value); });
+  };
   W.tourPage = ({ tab, render, after }) => {
     W.init();
     const label = TABS.find((x) => x[0] === tab)[1], find = () => W.get('tours', W.param('id') || 'leopards');
@@ -156,8 +207,8 @@
         const t = find();
         if (!t) return W.empty('Tour not found', 'It may have been removed when the sample data was reset.', h`<a class="btn primary" href="tours.html">All tours</a>`);
         const st = W.status(t);
-        return h`<div class="tour-head" style="background-image:linear-gradient(90deg,rgb(38,47,41) 0%,rgb(38,47,41) 38.5%,rgba(38,47,41,.1) 100%),url('assets/img/${t.cover}.jpg')">
-            <h1>${t.name}</h1><p>${t.place}</p>
+        return h`<div class="tour-head" style="background-image:linear-gradient(90deg,rgb(38,47,41) 0%,rgb(38,47,41) 38.5%,rgba(38,47,41,.1) 100%),url('${W.photo(t.cover)}')">
+            ${W.btn('Edit tour', 'edit-tour', { id: t.id })}<h1>${t.name}</h1><p>${t.place}</p>
             <p>${W.range(t.start, t.end)} · led by ${W.userName(t.leaderId)} · ${W.seats(t.id).length} of ${t.cap} guests</p>
             <p class="tour-when">${st === 'Upcoming' ? `Leaves in ${W.plural(W.daysBetween(W.TODAY, t.start), 'day')}` : st === 'On tour' ? `On tour: day ${W.daysBetween(t.start, W.TODAY) + 1} of ${t.days.length}` : 'Completed'}</p></div>
           <nav class="tabs" aria-label="Tour sections">${TABS.map(([k, l]) => h`<a href="${k}.html?id=${t.id}" ${k === tab ? raw('aria-current="page"') : ''}>${l}</a>`)}</nav>${render(t)}`;

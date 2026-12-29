@@ -13,7 +13,7 @@
       return h`${W.head('Today', W.date(W.TODAY, { dow: 1 }))}
         ${live.map((t) => {
           const n = W.daysBetween(t.start, W.TODAY) + 1, d = t.days[n - 1], stay = W.bookingsOf(t.id).find((b) => b.type === 'Hotel' && b.from <= n && b.to > n);
-          return h`<section class="live" style="background-image:linear-gradient(90deg,rgba(38,47,41,.95) 0%,rgba(38,47,41,.86) 55%,rgba(38,47,41,.3) 100%),url('assets/img/${t.cover}.jpg')">
+          return h`<section class="live" style="background-image:linear-gradient(90deg,rgba(38,47,41,.95) 0%,rgba(38,47,41,.86) 55%,rgba(38,47,41,.3) 100%),url('${W.photo(t.cover)}')">
             <div><p class="live-tag">On tour, day ${n} of ${t.days.length}</p><h2><a href="tour.html?id=${t.id}">${t.name}</a></h2><p>${d.title}, ${d.route}. ${W.seats(t.id).length} guests with ${W.userName(t.leaderId)}${stay ? h`, tonight at ${W.get('vendors', stay.vendorId).name}` : ''}.</p></div>
             <ol class="plan">${d.plan.split('\n').filter(Boolean).map((x) => h`<li><time>${x.slice(0, 5)}</time>${x.slice(6)}</li>`)}</ol></section>`;
         })}

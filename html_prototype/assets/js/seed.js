@@ -4,8 +4,9 @@
   'use strict';
   const W = window.W;
 
+  W.starterPhotos = () => [['bandhavgarh', 'Tigers'], ['leopards', 'Leopard'], ['satpura', 'Sloth bear'], ['mosaic', 'Tiger at rest'], ['botswana', 'Delta'], ['kafue', 'Giraffe at sunset']].map(([id, name]) => ({ id, name, file: id + '.jpg' }));
   W.seed = function () {
-    const db = { users: [], guests: [], tours: [], tourGuests: [], vendors: [], bookings: [], groups: [], payments: [], enquiries: [], messages: [], feedback: [], audit: [] };
+    const db = { photos: W.starterPhotos(), users: [], guests: [], tours: [], tourGuests: [], vendors: [], bookings: [], groups: [], payments: [], enquiries: [], messages: [], feedback: [], audit: [] };
     W.useDb(db);
     let n = 0;
     const id = (p) => `${p}${String(++n).padStart(3, '0')}`;

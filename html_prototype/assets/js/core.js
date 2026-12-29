@@ -5,6 +5,7 @@
   const W = (window.W = {});
   const KEY = 'wu-prototype-v1';
   const USER_KEY = 'wu-prototype-user';
+  const PHOTO_KEY = 'wu-prototype-photo:';
 
   // The sample data is pinned to one date so the demo always tells the same story.
   W.TODAY = '2027-01-18';
@@ -46,16 +47,49 @@
   const load = () => {
     let raw = null;
     try { raw = localStorage.getItem(KEY); } catch (e) { /* storage blocked: stay in memory */ }
-    if (raw) { try { db = JSON.parse(raw); return db; } catch (e) { /* fall through and reseed */ } }
+    if (raw) { try { db = JSON.parse(raw); db.photos = db.photos || W.starterPhotos(); return db; } catch (e) { /* fall through and reseed */ } }
     if (!db) { db = {}; db = W.seed(); save(); }
     return db;
   };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* memory only */ } };
   W.useDb = (next) => { db = next; };           // the seed computes rosters while it builds
   W.init = () => load();
-  W.reset = () => { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } db = null; load(); };
+  W.reset = () => { try { photoKeys().forEach((k) => localStorage.removeItem(k)); localStorage.removeItem(KEY); } catch (e) { /* ignore */ } db = null; load(); };
   W.all = (coll) => db[coll];
   W.get = (coll, id) => db[coll].find((x) => x.id === id);
+
+  /* ---------- photo library ----------
+     Starter photos are files. Uploaded ones are data URLs, each under its own key so that ordinary
+     saves stay small. Their total size is capped to leave room in localStorage for everything else. */
+  const PHOTO_ROOM = 3.5e6;
+  const photoKeys = () => Object.keys(localStorage).filter((k) => k.startsWith(PHOTO_KEY));
+  W.photo = (id) => {
+    const p = W.get('photos', id);
+    if (!p) return '';
+    if (p.file) return 'assets/img/' + p.file;
+    try { return localStorage.getItem(PHOTO_KEY + id) || ''; } catch (e) { return ''; }
+  };
+  W.photoUses = (id) => db.tours.flatMap((t) => [
+    ...(t.cover === id ? [{ text: `${t.name}, cover`, href: `tour.html?id=${t.id}` }] : []),
+    ...t.days.filter((d) => d.photo === id).map((d) => ({ text: `${t.name}, day ${d.n}`, href: `tour-itinerary.html?id=${t.id}` })),
+  ]);
+  // Returns an error to show, or nothing when the photo was added.
+  W.addPhoto = (name, image, opId) => {
+    if (!W.isAdmin()) return 'Only the admin can add photos.';
+    const id = W.uid('photo'), full = 'There is no room for more photos in this browser. Remove one that is not used, then try again.';
+    try {
+      if (W.sum(photoKeys(), (k) => localStorage.getItem(k).length) + image.length > PHOTO_ROOM) return full;
+      localStorage.setItem(PHOTO_KEY + id, image);
+    } catch (e) { return full; }
+    const r = W.insert('photos', { id, name }, { opId, summary: `Added photo ${name}` });
+    if (!r.ok) localStorage.removeItem(PHOTO_KEY + id);
+  };
+  W.removePhoto = (id) => {
+    const p = W.get('photos', id);
+    if (!W.isAdmin() || !p || W.photoUses(id).length) return;
+    W.commit({ action: 'Removed', entity: 'photos', id, summary: `Removed photo ${p.name}` }, (d) => { d.photos = d.photos.filter((x) => x.id !== id); });
+    try { localStorage.removeItem(PHOTO_KEY + id); } catch (e) { /* ignore */ }
+  };
 
   /* ---------- session ---------- */
   let memUser = null;
@@ -118,6 +152,7 @@
   W.guestsOf = (tourId) => W.seats(tourId).map((x) => W.get('guests', x.guestId));
   W.bookingsOf = (tourId) => db.bookings.filter((b) => b.tourId === tourId).sort((a, b) => a.from - b.from || a.to - b.to);
   W.groupsOf = (bookingId) => db.groups.filter((g) => g.bookingId === bookingId);
+  W.blankDay = (n) => ({ n, route: 'To be planned', title: `Day ${n}`, text: '', plan: '', meals: 'Breakfast, lunch, dinner' });
   W.dayDate = (t, n) => W.addDays(t.start, n - 1);
   W.status = (t) => (W.TODAY > t.end ? 'Completed' : W.TODAY >= t.start ? 'On tour' : 'Upcoming');
   W.held = (t) => W.sum(db.enquiries.filter((e) => e.tourId === t.id && e.stage === 'Space held'), (e) => e.party);

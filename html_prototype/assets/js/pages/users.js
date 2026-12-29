@@ -17,7 +17,7 @@
   });
   W.page({
     nav: 'users', title: 'Users',
-    render: () => W.isAdmin() ? h`${W.head('Users', 'One admin manages access. Everyone else can do everything except this page.', W.btn('Add user', 'add', {}, 'primary'))}
+    render: () => W.isAdmin() ? h`${W.head('Users', 'One admin manages access. Everyone else can do everything except manage users and the photo library.', W.btn('Add user', 'add', {}, 'primary'))}
       ${W.table(['Name', 'Email', 'Job', 'Access', ''], W.all('users').map((u) => h`<tr><th scope="row">${u.name}</th><td>${u.email}</td><td>${u.job}</td><td>${u.role === 'admin' ? W.badge('Admin', 'ok') : W.badge(u.active ? 'Active' : 'Off')}</td><td class="row-actions">${W.btn('Edit', 'edit', { id: u.id }, 'small')}${u.role === 'admin' ? '' : W.btn(u.active ? 'Turn off access' : 'Restore access', 'toggle', { id: u.id }, 'small')}</td></tr>`))}` : W.empty('Only the admin can manage users', 'Ask Nandini Rao if someone needs access.'),
   });
 })();
